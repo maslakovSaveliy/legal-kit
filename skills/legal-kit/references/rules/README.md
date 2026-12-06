@@ -1,6 +1,6 @@
 # Rules library
 
-Contents: [Forms and consent](#forms-and-consent) | [Analytics and SDKs](#analytics-and-sdks) | [Where data goes](#where-data-goes) | [Sales, payments, subscriptions](#sales-payments-subscriptions) | [Owner details, advertising, sign-in](#owner-details-advertising-sign-in) | [Bots and mini apps](#bots-and-mini-apps) | [Mobile apps](#mobile-apps)
+Contents: [Forms and consent](#forms-and-consent) | [Analytics and SDKs](#analytics-and-sdks) | [Where data goes](#where-data-goes) | [Sales, payments, subscriptions](#sales-payments-subscriptions) | [Owner details, advertising, sign-in](#owner-details-advertising-sign-in) | [Bots and mini apps](#bots-and-mini-apps) | [Mobile apps](#mobile-apps) | [AI features](#ai-features)
 
 One rule per file, for agents that write code. Each rule names the requirement ids of the knowledge pack it rests on (`reqs`) and a basis: `norm` (law or bylaw), `practice` (engineering), `interpretation` (a reading of the rules) or `platform` (a store or messenger rule, not Russian law). The `rules.py` script picks the rules whose requirements apply to the project and writes `.legal/RULES.md`; the label it prints is never stronger than the requirement allows. Norms, deadlines and amounts live in the requirement records, never in a rule.
 
@@ -70,3 +70,10 @@ One rule per file, for agents that write code. Each rule names the requirement i
 | Rule | Basis | Requirements |
 |---|---|---|
 | [Account deletion is available inside the app](mobile-account-deletion.md) | platform rule | `ru:pravila-storov-akkaunty-i-vhod` |
+
+## AI features
+
+| Rule | Basis | Requirements |
+|---|---|---|
+| [A generative AI service tells users who owns the results and lets them mark AI output](generative-ai-service-duties.md) | interpretation | `ru:obyazannosti-servisa-generativnogo-ii-243-fz` |
+| [AI in a mobile app: report offensive output and ask before sending data to a third-party AI](store-generative-ai.md) | platform rule | `ru:pravila-storov-generativnyy-ii` |

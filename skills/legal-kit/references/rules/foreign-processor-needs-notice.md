@@ -4,7 +4,7 @@ title_ru: "Иностранный получатель данных — пору
 title_en: "A foreign data recipient needs a processing agreement and a notice"
 reqs: [ru:transgranichnaya-peredacha-pdn, ru:poruchenie-obrabotki-pdn]
 basis: norm
-features: [foreign.data_processors, chat.widget, ads.pixels_foreign, analytics.mobile_sdk]
+features: [foreign.data_processors, chat.widget, ads.pixels_foreign, analytics.mobile_sdk, tech.generative_ai_foreign]
 always: false
 products: []
 stacks: [nextjs]
