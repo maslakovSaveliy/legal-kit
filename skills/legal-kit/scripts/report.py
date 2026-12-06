@@ -3,6 +3,7 @@
 
     report.py verify R --kb K [--sources S] [--answers A] [--today D]
     report.py render R [--kb K] [--lang ru|en]
+    report.py calendar R [--kb K]
 
 Report shape: {"version": 1, "generated": "...", "lang": "ru|en", "product": {...},
 "mode": "repo+prod|prod-only|repo-only", "rows": [...], "registries": [{name, status, url, note}],
@@ -22,6 +23,8 @@ needs a sector group in business.sectors whose feature-map.json entry lists that
 the rule is off. With --select (.legal/evidence/select.json) every applicable id needs a row (uncovered_req)
 and the {"select": …} evidence of planned rows must be one of select.py's reasons (planned_evidence).
 render prints Markdown (sections by bucket, rows grouped by requirement direction).
+calendar prints an iCalendar file (RFC 5545) with one all-day event per roadmap requirement and date: the row's
+effective_from, or with a null one the requirement's dates after "generated"; nothing when there is no event.
 
 Reads the jurisdiction pack (requirements/*.jsonl, elements.json, BASE.md). Exit codes: 0 ok, 1 verify
 found issues, 2 bad input.
@@ -37,6 +40,8 @@ if HERE not in sys.path:
 import _kb  # noqa: E402  (must come first: it protects the stdlib `select` module)
 
 import argparse  # noqa: E402
+import hashlib  # noqa: E402
+from datetime import date, timedelta  # noqa: E402
 
 ENUMS = {
     "status": ("present", "missing", "partial", "not_visible", "n_a", "planned"),
@@ -724,6 +729,95 @@ def render_plan(report, requirements, base, lang):
     return "\n".join(out)
 
 
+# --------------------------------------------------------------------------
+# calendar
+# --------------------------------------------------------------------------
+
+ICS_LIMIT = 75  # octets per physical line, CRLF excluded
+
+
+def calendar_events(report, requirements):
+    """Sorted unique (date_iso, req, row) of the roadmap rows: the row's effective_from, or with none the
+    requirement's dates after the report's "generated" date. req is "" for a row without a requirement id."""
+    generated = _kb.parse_date(report.get("generated"))
+    seen = {}
+    for row in report.get("rows") or []:
+        if not isinstance(row, dict) or row.get("bucket") != "roadmap":
+            continue
+        req = row.get("req") if isinstance(row.get("req"), str) else ""
+        own = _kb.parse_date(row.get("effective_from"))
+        if own is not None:
+            dates = {own}
+        else:
+            requirement = requirements.get(req) if req else None
+            dates = {d for d in _kb.requirement_dates(requirement) if d > generated} if (
+                isinstance(requirement, dict) and generated is not None) else set()
+        for day in dates:
+            key = (day.isoformat(), req, "" if req else as_text(row.get("title")))
+            seen.setdefault(key, row)
+    return [(key[0], key[1], seen[key]) for key in sorted(seen)]
+
+
+def ics_escape(value):
+    value = value.replace("\r\n", "\n").replace("\r", "\n")
+    return value.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+
+
+def ics_fold(line):
+    """Fold a content line at 75 octets, never inside a multibyte character."""
+    out, chunk, size, limit = [], "", 0, ICS_LIMIT
+    for char in line:
+        width = len(char.encode("utf-8"))
+        if size + width > limit:
+            out.append(chunk)
+            chunk, size, limit = "", 0, ICS_LIMIT - 1  # a continuation starts with one space
+        chunk += char
+        size += width
+    out.append(chunk)
+    return "\r\n ".join(out)
+
+
+def ics(events, stamp):
+    """iCalendar text of calendar_events() output; stamp is the report's generated date (YYYY-MM-DD)."""
+    stamp_date = _kb.parse_date(stamp) or date.today()
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//legal-kit//calendar//RU", "CALSCALE:GREGORIAN"]
+    for day_iso, req, row in events:
+        day = _kb.parse_date(day_iso)
+        title = as_text(row.get("title")) or req or "—"
+        if req:
+            uid = "%s-%s" % (req, day.strftime("%Y%m%d"))
+        else:
+            uid = "row-%s-%s" % (hashlib.sha256(title.encode("utf-8")).hexdigest()[:12], day.strftime("%Y%m%d"))
+        sources = [u for u in as_list(row.get("sources")) if isinstance(u, str) and u]
+        description = " ".join(p for p in (as_text(row.get("norm")).strip(), "(%s)" % req if req else "",
+                                           sources[0] if sources else "") if p)
+        lines.extend(["BEGIN:VEVENT", "UID:%s@legal-kit" % uid,
+                      "DTSTAMP:%sT000000Z" % stamp_date.strftime("%Y%m%d"),
+                      "DTSTART;VALUE=DATE:%s" % day.strftime("%Y%m%d"),
+                      "DTEND;VALUE=DATE:%s" % (day + timedelta(days=1)).strftime("%Y%m%d"),
+                      "SUMMARY:" + ics_escape(title)])
+        if description:
+            lines.append("DESCRIPTION:" + ics_escape(description))
+        lines.append("END:VEVENT")
+    lines.append("END:VCALENDAR")
+    return "".join(ics_fold(line) + "\r\n" for line in lines)
+
+
+def cmd_calendar(args):
+    report = load_report(args.report)
+    events = calendar_events(report, _kb.load_requirements(args.kb))
+    if events:
+        out = getattr(sys.stdout, "buffer", None)
+        text = ics(events, report.get("generated"))
+        if out is not None:
+            sys.stdout.flush()
+            out.write(text.encode("utf-8"))
+            out.flush()
+        else:
+            sys.stdout.write(text)
+    return 0
+
+
 def cmd_render(args):
     report = load_report(args.report)
     lang = args.lang or report.get("lang") or "ru"
@@ -754,6 +848,10 @@ def build_parser():
     render_parser.add_argument("--lang", choices=sorted(TEXT), help="default: the report's \"lang\", else ru")
     render_parser.add_argument("--plan", action="store_true", help="render the development checklist (.legal/plan.md)")
     render_parser.set_defaults(run=cmd_render)
+    calendar_parser = sub.add_parser("calendar", help="print the future norm dates of the roadmap as iCalendar")
+    calendar_parser.add_argument("report")
+    calendar_parser.add_argument("--kb", default=_kb.DEFAULT_KB, help="jurisdiction pack directory (default: bundled ru)")
+    calendar_parser.set_defaults(run=cmd_calendar)
     return parser
 
 

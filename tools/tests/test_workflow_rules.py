@@ -337,3 +337,14 @@ def test_manual_check_reads_a_header_table_by_column():
     manual = section(read("documents.md"), "Without python3")
     assert "a table with a header row" in manual and "under the column whose header cell is the label" in manual
     assert "only when the table has one value row" in manual
+
+
+def test_calendar_is_written_only_with_roadmap_rows_and_named_in_skill():
+    rule = section(read("report.md"), "Calendar")
+    assert "report.py calendar .legal/report.json" in rule and "> .legal/calendar.ics" in rule
+    assert "only when the roadmap has rows" in rule and "delete" in rule
+    manual = section(read("report.md"), "Without python3")
+    assert "BEGIN:VCALENDAR" in manual and "calendar.ics" in manual
+    assert "- [Calendar](#calendar)" in read("report.md")
+    skill = skill_text()
+    assert "| `calendar.ics` |" in skill and "`scripts/report.py verify|render|calendar" in skill.replace("\\|", "|")

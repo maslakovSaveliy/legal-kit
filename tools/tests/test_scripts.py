@@ -2154,6 +2154,99 @@ def test_render_n_a_line_carries_the_evidence(tmp_path, capsys):
     assert "- Not ours (`ru:t-always`): app/a.tsx:4" in tail and "Requirements: 1" in tail
 
 
+def calendar(tmp_path, report, capsys):
+    path = tmp_path / "report.json"
+    path.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
+    return run_main("report", ["calendar", path, "--kb", KB], capsys)
+
+
+def roadmap_row(**overrides):
+    row = dict(req="ru:t-future", element=None, level="conditional", status="not_visible", evidence=[],
+               effective_from="2027-03-01", bucket="roadmap", title="Notice about rights to results",
+               norm="Test-FZ st. 5")
+    row.update(overrides)
+    return good_row(**row)
+
+
+def test_calendar_one_event_per_req_date(tmp_path, capsys):
+    code, out = calendar(tmp_path, make_report(good_row(), roadmap_row(), roadmap_row(title="Again")), capsys)
+    assert code == 0 and out.count("BEGIN:VEVENT") == 1 and out.count("END:VEVENT") == 1
+    assert "DTSTART;VALUE=DATE:20270301" in out and "DTEND;VALUE=DATE:20270302" in out
+    assert "UID:ru:t-future-20270301@legal-kit" in out
+    assert "SUMMARY:Notice about rights to results" in out
+    unfolded = out.replace("\r\n ", "")
+    assert "DESCRIPTION:Test-FZ st. 5 (ru:t-future) http://pravo.gov.ru/proxy/ips/?docbody=&nd=1" in unfolded
+    assert out.startswith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//legal-kit//calendar//RU\r\n")
+    assert out.endswith("END:VCALENDAR\r\n")
+
+
+def test_calendar_deterministic(tmp_path, capsys):
+    report = make_report(roadmap_row(), roadmap_row(req="ru:t-mixed", effective_from="2027-09-01", title="Later"))
+    first = calendar(tmp_path, report, capsys)[1]
+    assert first == calendar(tmp_path, report, capsys)[1]
+    assert "DTSTAMP:%sT000000Z" % TODAY.replace("-", "") in first
+    assert first.index("20270301") < first.index("20270901")
+    raw = first.encode("utf-8")
+    assert raw.count(b"\n") == raw.count(b"\r\n") and raw.endswith(b"\r\n")
+
+
+def test_calendar_folds_utf8_by_octets():
+    report = load("report")
+    title = "Уведомление " * 30
+    text = report.ics([("2027-03-01", "ru:t-future", {"title": title})], "2026-10-18")
+    lines = text.split("\r\n")[:-1]
+    assert all(len(line.encode("utf-8")) <= 75 for line in lines)
+    assert any(line.startswith(" ") for line in lines)
+    import re
+    unfolded = re.sub("\r\n ", "", text)
+    assert "SUMMARY:" + title + "\r\n" in unfolded
+
+
+def test_calendar_escapes():
+    report = load("report")
+    text = report.ics([("2027-03-01", "ru:t-future", {"title": "a,b;c\\d\ne"})], "2026-10-18")
+    assert "SUMMARY:a\\,b\\;c\\\\d\\ne\r\n" in text
+
+
+def test_calendar_null_effective_from_uses_norm_dates(tmp_path, capsys):
+    # ru:t-mixed: one norm from 2025-09-01 (past), one from 2027-09-01 (future); generated is TODAY
+    code, out = calendar(tmp_path, make_report(roadmap_row(req="ru:t-mixed", effective_from=None)), capsys)
+    assert code == 0 and out.count("BEGIN:VEVENT") == 1
+    assert "DTSTART;VALUE=DATE:20270901" in out and "20250901" not in out
+
+
+def test_calendar_null_effective_from_without_a_valid_generated_date_gives_nothing(tmp_path, capsys):
+    report = make_report(roadmap_row(req="ru:t-mixed", effective_from=None), generated="soon")
+    assert calendar(tmp_path, report, capsys) == (0, "")
+
+
+def test_calendar_row_without_requirement_id(tmp_path, capsys):
+    code, out = calendar(tmp_path, make_report(roadmap_row(req=None, title="Future part")), capsys)
+    assert code == 0 and out.count("BEGIN:VEVENT") == 1 and "SUMMARY:Future part" in out
+    assert "UID:" in out and "@legal-kit" in out
+
+
+def test_calendar_empty_without_roadmap(tmp_path, capsys):
+    assert calendar(tmp_path, make_report(good_row()), capsys) == (0, "")
+
+
+def test_calendar_survives_bad_types(tmp_path, capsys):
+    report = make_report(good_row())
+    report["rows"] = ["x", {"bucket": "roadmap", "effective_from": 7, "req": None},
+                      {"bucket": "roadmap", "effective_from": None, "req": ["ru:t-mixed"], "title": 5},
+                      {"bucket": ["roadmap"], "effective_from": "2027-03-01", "req": "ru:t-future"}]
+    report["generated"] = 20261018
+    assert calendar(tmp_path, report, capsys) == (0, "")
+    report["rows"].append({"bucket": "roadmap", "effective_from": "2027-03-01", "req": "ru:t-future", "title": 5,
+                           "norm": ["x"], "sources": "http://x"})
+    code, out = calendar(tmp_path, report, capsys)
+    assert code == 0 and out.count("BEGIN:VEVENT") == 1 and "SUMMARY:5" in out
+
+
+def test_calendar_bad_input_exits_2(tmp_path):
+    assert run_cli("report", "calendar", tmp_path / "missing.json", "--kb", KB).returncode == 2
+
+
 def test_render_bad_input_exits_2(tmp_path, capsys):
     assert run_cli("report", "render", tmp_path / "missing.json", "--kb", KB).returncode == 2
     path = tmp_path / "r.json"

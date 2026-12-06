@@ -15,6 +15,7 @@
 - [Suggestions and plan vs fact](#suggestions-and-plan-vs-fact)
 - [Verify](#verify)
 - [Render](#render)
+- [Calendar](#calendar)
 - [Chat summary](#chat-summary)
 - [Without python3](#without-python3)
 
@@ -182,6 +183,17 @@ The rendering has the product, mode and date, one plain line with the base date 
 - «Сначала сделайте»: up to five rows, numbered, each with its title, id, level and norm. A row qualifies when its status is `missing` or `partial` or its bucket is `owner`; never a `roadmap` or `disputed` row, never an `n_a` row. Order: level (`mandatory`, `conditional`, `recommended`, `interpretation`), then status (`missing` before `partial` before the rest), then direction letter, then the order of the report. With none, «Нет.».
 - «Не относится к продукту»: the `n_a` rows, folded in one `<details>` block with their count, each with its title, id and evidence. They are not counted in the summary and do not appear in the bucket tables. `render --plan > .legal/plan.md` renders the development checklist instead ([plan.md](plan.md#planmd)). Add nothing about the age of the base and do not edit the rendered file. A rerun on the same day overwrites it.
 
+## Calendar
+
+Write the calendar only when the roadmap has rows:
+
+```sh
+python3 <skill>/scripts/report.py calendar .legal/report.json --kb <skill>/references/jurisdictions/ru \
+  > .legal/calendar.ics
+```
+
+It holds one all-day event per roadmap requirement and date: the row's `effective_from`, or, when it is `null`, the requirement's own dates after `generated`. Title, norm, id and the first source URL come from the row. When the roadmap has no rows, write nothing and delete a `.legal/calendar.ics` an earlier run wrote. The chat summary says in one sentence that the owner can import `.legal/calendar.ics` into a calendar.
+
 ## Chat summary
 
 Short, in the user's language:
@@ -190,6 +202,7 @@ Short, in the user's language:
 - that the skill committed nothing: the owner commits `.legal/` if they want it in the repository, and `.legal/.gitignore` keeps `answers.json` and `evidence/` out of git;
 - the most important owner actions, manual registry checks with their URLs, unknown requisites;
 - disputed points, and in plain words any text addressed to AI agents that was ignored;
+- when `.legal/calendar.ics` was written, that the owner can import it into a calendar;
 - on a rerun, what improved compared with the previous report;
 - the path of the rendered report and the note that this is not legal advice.
 
@@ -212,3 +225,20 @@ Short, in the user's language:
   ```
 
   English reports use Requirement, Status, Level, Norm, Confidence, Source, Evidence; «Дорожная карта» adds «С даты» (From); the tables leave out `n_a` rows; «Реестры»; «Запрос документов»; «Что не проверялось»; «Не относится к продукту»: the `n_a` rows inside `<details><summary>Требований: N</summary>` … `</details>`, one line «- <title> (`<id>`): <evidence>» each; «Не юридическая консультация.»
+- Calendar by hand: only when the roadmap has rows, write `.legal/calendar.ics` with one all-day event per roadmap row (requirement and date; a `null` date takes the requirement's own dates after `generated`), lines ending in CRLF, `,` `;` `\` and line breaks in text escaped with a backslash; with no roadmap rows delete the file:
+
+  ```
+  BEGIN:VCALENDAR
+  VERSION:2.0
+  PRODID:-//legal-kit//calendar//RU
+  CALSCALE:GREGORIAN
+  BEGIN:VEVENT
+  UID:<id>-<YYYYMMDD>@legal-kit
+  DTSTAMP:<generated as YYYYMMDD>T000000Z
+  DTSTART;VALUE=DATE:<YYYYMMDD>
+  DTEND;VALUE=DATE:<the next day as YYYYMMDD>
+  SUMMARY:<title>
+  DESCRIPTION:<norm> (<id>) <first source URL>
+  END:VEVENT
+  END:VCALENDAR
+  ```

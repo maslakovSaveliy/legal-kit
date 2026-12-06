@@ -66,6 +66,7 @@ Everything the skill keeps lives in `.legal/`:
 | `state.json` | `{"managed": [{"path", "sha256", "kind"}]}` for every file the skill created or edited; `kind` is `page`, `checkbox`, `banner`, `footer`, `consent-log`, `rules` or `agent-link` |
 | `sources.json` | runtime sources: `[{"url", "fetched_at", "quote", "kind"}]`, quote at most 25 words, kind `official`, `market` or `platform`; created as `[]` at intake |
 | `report.json`, `report-YYYY-MM-DD.md` | the report and its rendering |
+| `calendar.ics` | future norm dates of the report's roadmap as an iCalendar file |
 | `drafts/<doc>.md` | document drafts for the owner; they may keep placeholders, public pages may not |
 | `plan.md` | mode `plan`: the development checklist with requirement ids |
 | `RULES.md` | rules for the agent that writes the code; one link line in `CLAUDE.md`, `AGENTS.md` or `.cursor/rules/` with the owner's OK |
@@ -75,7 +76,7 @@ Everything the skill keeps lives in `.legal/`:
 
 ## Scripts
 
-They print JSON, except `render`, `rules.py` and `kb.py card`, which print Markdown, and never change the project; only `kb.py extract` writes, into the folder it is given. Exact flags: `--help` of each script and the workflow file named here.
+They print JSON, except `render`, `rules.py` and `kb.py card`, which print Markdown, and `calendar`, which prints iCalendar, and never change the project; only `kb.py extract` writes, into the folder it is given. Exact flags: `--help` of each script and the workflow file named here.
 
 | Script | Phase | Does |
 |---|---|---|
@@ -85,7 +86,7 @@ They print JSON, except `render`, `rules.py` and `kb.py card`, which print Markd
 | `scripts/kb.py card\|search\|list\|extract` | 2, 5 | the requirement cards from `cards.tar.gz`: a card or one section of it, a text search, the list |
 | `scripts/select.py --answers .legal/answers.json --features …` | 2 | applicable and filtered requirements, templates and documents with their triggers, owner questions, owner checks |
 | `scripts/check_docs.py DRAFT… [--public PAGE]… --answers .legal/answers.json` | 5, 6 | placeholders (requisite, fact or runtime; blocking only on public pages), conditions, INN and OGRN checksums (blocking only on public pages), mismatches, forbidden clauses (`risk` never blocks) |
-| `scripts/report.py verify\|render` | 7 | checks the report against the base; renders it as Markdown, or `plan.md` with `--plan` |
+| `scripts/report.py verify\|render\|calendar` | 7 | checks the report against the base; renders it as Markdown, or `plan.md` with `--plan`; prints the roadmap dates as iCalendar |
 | `scripts/rules.py --select …` | 7 | `.legal/RULES.md`: the rules of `references/rules/` that apply, at most 60 lines |
 
 ## Workflow
@@ -162,7 +163,7 @@ Run the phases in order. Phases 0 to 4 never touch the project's files outside `
 [report.md](references/workflow/report.md)
 
 - Before writing, re-locate every `{file, line}` in a file the run changed so lines point at the final files; a row about removed content cites the baseline line with `"note": "до правок"`. A row selected through a feature carries that feature's evidence in every status and bucket, and a disputed point about a detected feature carries the id of the requirement it concerns, never `req: null`: merged into that row when it is interpretive, else a separate `disputed` row with the same `req` ([report.md](references/workflow/report.md#evidence)).
-- Write `.legal/report.json` with `owner_checklist` and, only when a proposal of the skill reached a public page, one «Предложения скилла» row for those proposals, run `scripts/report.py verify` (with `--answers .legal/answers.json` and `--select .legal/evidence/select.json`, so sector rows need a confirmed sector and every applicable requirement has a row) and fix the report until it exits 0 (exit 2 means bad input: fix the file, not the findings), then `scripts/report.py render` into `.legal/report-YYYY-MM-DD.md`. Mode `plan` adds `render --plan` into `.legal/plan.md`; `RULES.md` comes from `scripts/rules.py --report .legal/report.json` on a selection that includes the planned features ([plan.md](references/workflow/plan.md#rulesmd)).
+- Write `.legal/report.json` with `owner_checklist` and, only when a proposal of the skill reached a public page, one «Предложения скилла» row for those proposals, run `scripts/report.py verify` (with `--answers .legal/answers.json` and `--select .legal/evidence/select.json`, so sector rows need a confirmed sector and every applicable requirement has a row) and fix the report until it exits 0 (exit 2 means bad input: fix the file, not the findings), then `scripts/report.py render` into `.legal/report-YYYY-MM-DD.md` and, when the roadmap has rows, `scripts/report.py calendar` into `.legal/calendar.ics`. Mode `plan` adds `render --plan` into `.legal/plan.md`; `RULES.md` comes from `scripts/rules.py --report .legal/report.json` on a selection that includes the planned features ([plan.md](references/workflow/plan.md#rulesmd)).
 - End with «Что можно улучшить или добавить»: `suggestions`, at most 7, risk first; with nothing substantial, «Критичного нет» ([plan.md](references/workflow/plan.md#suggestions-after-the-run)).
 - Finish with a short summary in the chat in the user's language: what changed (uncommitted), what the owner must do, what is disputed, which registry checks wait for the user, and that this is not legal advice.
 
