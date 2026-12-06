@@ -348,3 +348,18 @@ def test_calendar_is_written_only_with_roadmap_rows_and_named_in_skill():
     assert "- [Calendar](#calendar)" in read("report.md")
     skill = skill_text()
     assert "| `calendar.ics` |" in skill and "`scripts/report.py verify|render|calendar" in skill.replace("\\|", "|")
+
+
+def test_rerun_compares_the_base_stamp_and_stores_both_keys():
+    phase2 = section(read("applicability.md"), "Changes since the last run")
+    assert "report.py changes .legal/report.json" in phase2 and "> .legal/evidence/pack-diff.json" in phase2
+    assert "while the previous `.legal/report.json` still exists" in phase2
+    report = read("report.md")
+    assert "report.py stamp .legal/report.json" in report
+    optional = next(line for line in report.splitlines() if line.startswith("- Every key is required except"))
+    assert "`pack`" in optional and "`pack_diff`" in optional
+    assert "«Изменилось с прошлого прогона»" in section(report, "Render")
+    assert "no stamp" in section(report, "Without python3")
+    reruns = section(skill_text(), "Reruns")
+    assert "report.py changes" in reruns and "`pack_diff`" in reruns
+    assert "`scripts/report.py verify|render|calendar|stamp|changes`" in skill_text().replace("\\|", "|")

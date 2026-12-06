@@ -86,7 +86,7 @@ They print JSON, except `render`, `rules.py` and `kb.py card`, which print Markd
 | `scripts/kb.py card\|search\|list\|extract` | 2, 5 | the requirement cards from `cards.tar.gz`: a card or one section of it, a text search, the list |
 | `scripts/select.py --answers .legal/answers.json --features …` | 2 | applicable and filtered requirements, templates and documents with their triggers, owner questions, owner checks |
 | `scripts/check_docs.py DRAFT… [--public PAGE]… --answers .legal/answers.json` | 5, 6 | placeholders (requisite, fact or runtime; blocking only on public pages), conditions, INN and OGRN checksums (blocking only on public pages), mismatches, forbidden clauses (`risk` never blocks) |
-| `scripts/report.py verify\|render\|calendar` | 7 | checks the report against the base; renders it as Markdown, or `plan.md` with `--plan`; prints the roadmap dates as iCalendar |
+| `scripts/report.py verify\|render\|calendar\|stamp\|changes` | 2, 7 | checks the report against the base; renders it as Markdown, or `plan.md` with `--plan`; prints the roadmap dates as iCalendar; stamps the report with the base; compares the previous stamp with this run |
 | `scripts/rules.py --select …` | 7 | `.legal/RULES.md`: the rules of `references/rules/` that apply, at most 60 lines |
 
 ## Workflow
@@ -169,4 +169,4 @@ Run the phases in order. Phases 0 to 4 never touch the project's files outside `
 
 ## Reruns
 
-A second run reads `answers.json` instead of asking again and uses `state.json` to update its own files in place: no second checkbox, banner, footer block, page or log model. A managed file whose sha256 no longer matches was changed by someone else: leave it untouched and list the difference in the report. Row statuses are compared with the previous report. With `product.planned_features`, the audit also compares the plan with the code and rebuilds `RULES.md` from a selection with the planned features (`select.py --planned`, used only for `RULES.md`) and `--report`, without duplicates.
+A second run reads `answers.json` instead of asking again and uses `state.json` to update its own files in place: no second checkbox, banner, footer block, page or log model. A managed file whose sha256 no longer matches was changed by someone else: leave it untouched and list the difference in the report. Row statuses are compared with the previous report. Right after `select.py`, `report.py changes` compares the base stamp of the previous report with the current base and selection ([applicability.md](references/workflow/applicability.md#changes-since-the-last-run)); the new report carries the result as `pack_diff` and its own stamp as `pack` (`report.py stamp`), and the chat summary names the new and changed requirements. With `product.planned_features`, the audit also compares the plan with the code and rebuilds `RULES.md` from a selection with the planned features (`select.py --planned`, used only for `RULES.md`) and `--report`, without duplicates.

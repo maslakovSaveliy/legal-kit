@@ -2247,6 +2247,114 @@ def test_calendar_bad_input_exits_2(tmp_path):
     assert run_cli("report", "calendar", tmp_path / "missing.json", "--kb", KB).returncode == 2
 
 
+def test_requirement_hash_ignores_wording():
+    kb = load("_kb")
+    record = {"id": "ru:x", "title": "A", "summary": "s", "tech": [{"kind": "norm", "text": "t"}],
+              "obligation": "general", "source_kind": "law", "legal_confidence": "high", "subjects": ["ul"],
+              "models": ["b2c"], "products": ["site"], "acts": ["Test-FZ st. 1"], "effective_from": "2022-09-01",
+              "norm_dates": [{"norm": "Test-FZ st. 1", "from": "2022-09-01"}], "templates": []}
+    reworded = dict(record, title="B", summary="other", tech=[], card="cards/x.md")
+    digest = kb.requirement_hash(record)
+    assert digest == kb.requirement_hash(reworded)
+    assert len(digest) == 16 and all(c in "0123456789abcdef" for c in digest)
+    moved = dict(record, norm_dates=[{"norm": "Test-FZ st. 1", "from": "2023-09-01"}])
+    assert kb.requirement_hash(moved) != digest
+    assert kb.HASH_FIELDS == ("obligation", "source_kind", "legal_confidence", "subjects", "models", "products",
+                              "acts", "effective_from", "norm_dates", "templates")
+
+
+def test_requirement_hash_key_order_independent():
+    kb = load("_kb")
+    record = {"obligation": "general", "acts": ["a"], "norm_dates": [{"norm": "a", "from": "2022-09-01"}]}
+    shuffled = {"norm_dates": [{"from": "2022-09-01", "norm": "a"}], "acts": ["a"], "obligation": "general"}
+    assert kb.requirement_hash(record) == kb.requirement_hash(shuffled)
+
+
+def write_json(tmp_path, name, data):
+    path = tmp_path / name
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def fixture_hash(req):
+    kb = load("_kb")
+    return kb.requirement_hash(kb.load_requirements(KB)[req])
+
+
+def test_stamp_matches_rows(tmp_path, capsys):
+    report = make_report(good_row(req="ru:t-analytics", element=None), good_row(),
+                         good_row(req="ru:no-such-id", element=None), good_row(req=None, element=None), "junk")
+    code, out = run_json("report", ["stamp", write_json(tmp_path, "r.json", report), "--kb", KB], capsys)
+    assert code == 0 and out["base_date"] == load("_kb").base_date(KB) == "2026-10-16"
+    assert out["hashes"] == {"ru:t-always": fixture_hash("ru:t-always"),
+                             "ru:t-analytics": fixture_hash("ru:t-analytics")}
+    assert list(out["hashes"]) == sorted(out["hashes"])  # sorted keys: the stamp is stable across row order
+
+
+def changes(tmp_path, capsys, old, select):
+    old_path = write_json(tmp_path, "old.json", old)
+    select_path = write_json(tmp_path, "select.json", select)
+    return run_main("report", ["changes", old_path, "--kb", KB, "--select", select_path], capsys)
+
+
+def test_changes_categories(tmp_path, capsys):
+    old = make_report(good_row(), pack={"base_date": "2026-09-01", "hashes": {
+        "ru:t-always": fixture_hash("ru:t-always"), "ru:t-analytics": "0" * 16,
+        "ru:t-bylaw": fixture_hash("ru:t-bylaw"), "ru:gone": "x"}})
+    select = {"applicable": [{"id": "ru:t-always"}, {"id": "ru:t-analytics"}, {"id": "ru:t-b2c"}, "junk", {"id": 5}]}
+    code, out = changes(tmp_path, capsys, old, select)
+    assert code == 0
+    assert json.loads(out) == {"base_from": "2026-09-01", "base_to": "2026-10-16", "new": ["ru:t-b2c"],
+                               "changed": ["ru:t-analytics"], "removed_from_base": ["ru:gone"],
+                               "no_longer_selected": ["ru:t-bylaw"]}
+
+
+def test_changes_no_baseline(tmp_path, capsys):
+    select = {"applicable": [{"id": "ru:t-always"}]}
+    for old in (make_report(good_row()), make_report(good_row(), pack="x"),
+                make_report(good_row(), pack={"hashes": ["ru:t-always"]})):
+        code, out = changes(tmp_path, capsys, old, select)
+        assert code == 0 and json.loads(out) == {"no_baseline": True}
+
+
+def test_changes_bad_select_exits_2(tmp_path, capsys):
+    old = make_report(good_row(), pack={"base_date": None, "hashes": {}})
+    for select in ({"applicable": "x"}, ["ru:t-always"], {}):
+        code, _ = changes(tmp_path, capsys, old, select)
+        assert code == 2
+    assert run_cli("report", "changes", tmp_path / "missing.json", "--kb", KB,
+                   "--select", write_json(tmp_path, "s.json", {"applicable": []})).returncode == 2
+
+
+def test_render_pack_diff_section(tmp_path, capsys):
+    diff = {"base_from": "2026-09-01", "base_to": "2026-10-16", "new": ["ru:t-b2c"], "changed": [],
+            "removed_from_base": ["ru:gone"], "no_longer_selected": []}
+    report = make_report(good_row(), pack_diff=diff, owner_checklist=["Contract"],
+                         plan_diff={"planned_not_found": [], "found_not_planned": []})
+    ru = render(tmp_path, report, capsys, "--lang", "ru")
+    assert ru.index("## План и факт") < ru.index("## Изменилось с прошлого прогона") < ru.index("## Запрос документов")
+    block = ru.split("## Изменилось с прошлого прогона")[1].split("\n## ")[0]
+    assert "- База: 2026-09-01 → 2026-10-16" in block and "- Новые требования: `ru:t-b2c`" in block
+    assert "- Изменились по существу: —" in block and "- Убраны из базы: `ru:gone`" in block
+    assert "- Больше не относятся к продукту: —" in block
+    en = render(tmp_path, report, capsys, "--lang", "en")
+    assert "## Changed since the last run" in en and "- New requirements: `ru:t-b2c`" in en
+    report["pack_diff"] = {"no_baseline": True}
+    ru = render(tmp_path, report, capsys, "--lang", "ru")
+    block = ru.split("## Изменилось с прошлого прогона")[1].split("\n## ")[0]
+    assert block.strip() == "Сравнивать не с чем: в прошлом отчёте нет отметки базы."
+    assert "Изменилось с прошлого прогона" not in render(tmp_path, make_report(good_row()), capsys, "--lang", "ru")
+    report["pack_diff"] = {"new": "x", "changed": [5, None], "base_from": 3}
+    assert "## Changed since the last run" in render(tmp_path, report, capsys, "--lang", "en")
+
+
+def test_verify_ignores_the_pack_stamp(tmp_path, capsys):
+    report = make_report(good_row(), pack={"base_date": "2020-01-01", "hashes": {"ru:t-always": "0" * 16}},
+                         pack_diff={"no_baseline": True})
+    code, issues = verify(tmp_path, report, capsys)
+    assert code == 0 and issues == []
+
+
 def test_render_bad_input_exits_2(tmp_path, capsys):
     assert run_cli("report", "render", tmp_path / "missing.json", "--kb", KB).returncode == 2
     path = tmp_path / "r.json"

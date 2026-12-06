@@ -4,6 +4,8 @@
     report.py verify R --kb K [--sources S] [--answers A] [--today D]
     report.py render R [--kb K] [--lang ru|en]
     report.py calendar R [--kb K]
+    report.py stamp R [--kb K]
+    report.py changes OLD [--kb K] --select S
 
 Report shape: {"version": 1, "generated": "...", "lang": "ru|en", "product": {...},
 "mode": "repo+prod|prod-only|repo-only", "rows": [...], "registries": [{name, status, url, note}],
@@ -25,6 +27,10 @@ and the {"select": …} evidence of planned rows must be one of select.py's reas
 render prints Markdown (sections by bucket, rows grouped by requirement direction).
 calendar prints an iCalendar file (RFC 5545) with one all-day event per roadmap requirement and date: the row's
 effective_from, or with a null one the requirement's dates after "generated"; nothing when there is no event.
+stamp prints {"base_date", "hashes": {req: hash}} for the rows' requirements (stored as the report's "pack");
+changes compares the "pack" of the previous report with the pack and select.json and prints
+{"base_from", "base_to", "new", "changed", "removed_from_base", "no_longer_selected"}, or {"no_baseline": true}
+when the previous report has no stamp (stored as the new report's "pack_diff").
 
 Reads the jurisdiction pack (requirements/*.jsonl, elements.json, BASE.md). Exit codes: 0 ok, 1 verify
 found issues, 2 bad input.
@@ -421,6 +427,10 @@ TEXT = {
         "base": "База требований", "summary": "Сводка по направлениям", "direction": "Направление",
         "other": "Прочее", "none": "Нет.", "registries": "Реестры", "not_checked": "Что не проверялось",
         "checklist": "Запрос документов",
+        "changed_title": "Изменилось с прошлого прогона",
+        "no_baseline": "Сравнивать не с чем: в прошлом отчёте нет отметки базы.",
+        "pack_labels": {"base": "База", "new": "Новые требования", "changed": "Изменились по существу",
+                        "removed_from_base": "Убраны из базы", "no_longer_selected": "Больше не относятся к продукту"},
         "do_first": "Сначала сделайте", "not_applicable": "Не относится к продукту", "n_a_summary": "Требований: %d",
         "disclaimer": "Не юридическая консультация.",
         "buckets": {"done": "Сделано", "owner": "Сделать вам", "disputed": "Спорно", "roadmap": "Дорожная карта", "plan": "План"},
@@ -453,6 +463,10 @@ TEXT = {
         "base": "Requirements base", "summary": "Summary by direction", "direction": "Direction",
         "other": "Other", "none": "None.", "registries": "Registries", "not_checked": "Not checked",
         "checklist": "Documents to provide",
+        "changed_title": "Changed since the last run",
+        "no_baseline": "Nothing to compare: the previous report has no base stamp.",
+        "pack_labels": {"base": "Base", "new": "New requirements", "changed": "Changed in substance",
+                        "removed_from_base": "Removed from the base", "no_longer_selected": "No longer apply to the product"},
         "do_first": "Do first", "not_applicable": "Not applicable to the product", "n_a_summary": "Requirements: %d",
         "disclaimer": "Not legal advice.",
         "buckets": {"done": "Done", "owner": "To do (owner)", "disputed": "Disputed", "roadmap": "Roadmap", "plan": "Plan"},
@@ -674,6 +688,18 @@ def extra_sections(report, text):
         for key in ("planned_not_found", "found_not_planned"):
             ids = [as_text(i) for i in as_list(diff.get(key))]
             out.append("- %s: %s" % (text[key], ", ".join("`%s`" % i for i in ids) if ids else "—"))
+    pack_diff = report.get("pack_diff")
+    if isinstance(pack_diff, dict):
+        labels = text["pack_labels"]
+        out.extend(["", "## " + text["changed_title"], ""])
+        if pack_diff.get("no_baseline") is True:
+            out.append(text["no_baseline"])
+        else:
+            out.append("- %s: %s → %s" % (labels["base"], as_text(pack_diff.get("base_from")) or "—",
+                                          as_text(pack_diff.get("base_to")) or "—"))
+            for key in PACK_DIFF_KEYS:
+                ids = [as_text(i) for i in as_list(pack_diff.get(key)) if i is not None]
+                out.append("- %s: %s" % (labels[key], ", ".join("`%s`" % i for i in ids) if ids else "—"))
     return out
 
 
@@ -818,6 +844,60 @@ def cmd_calendar(args):
     return 0
 
 
+# --------------------------------------------------------------------------
+# stamp and changes
+# --------------------------------------------------------------------------
+
+PACK_DIFF_KEYS = ("new", "changed", "removed_from_base", "no_longer_selected")
+
+
+def stamp(report, requirements, base):
+    """{"base_date", "hashes"}: the hash of every pack requirement the report's rows name."""
+    hashes = {}
+    for row in report.get("rows") or []:
+        req = row.get("req") if isinstance(row, dict) else None
+        if isinstance(req, str) and isinstance(requirements.get(req), dict):
+            hashes[req] = _kb.requirement_hash(requirements[req])
+    return {"base_date": base, "hashes": dict(sorted(hashes.items()))}
+
+
+def pack_changes(old, requirements, base, applicable):
+    """What changed between the previous report's pack stamp and the current pack and selection."""
+    pack = old.get("pack")
+    hashes = pack.get("hashes") if isinstance(pack, dict) else None
+    if not isinstance(hashes, dict):
+        return {"no_baseline": True}
+    current = {item["id"] for item in applicable if isinstance(item, dict) and isinstance(item.get("id"), str)}
+    in_pack = [req for req in hashes if req in requirements]
+    return {
+        "base_from": pack.get("base_date"),
+        "base_to": base,
+        "new": sorted(current - set(hashes)),
+        "changed": sorted(req for req in in_pack if req in current
+                          and hashes[req] != _kb.requirement_hash(requirements[req])),
+        "removed_from_base": sorted(req for req in hashes if req not in requirements),
+        "no_longer_selected": sorted(req for req in in_pack if req not in current),
+    }
+
+
+def cmd_stamp(args):
+    report = load_report(args.report)
+    _kb.emit(stamp(report, _kb.load_requirements(args.kb), _kb.base_date(args.kb)))
+    return 0
+
+
+def cmd_changes(args):
+    old = _kb.load_json(args.old)
+    if not isinstance(old, dict):
+        raise _kb.KbError("%s must hold the previous report object" % args.old)
+    data = _kb.load_json(args.select)
+    applicable = data.get("applicable") if isinstance(data, dict) else None
+    if not isinstance(applicable, list):
+        raise _kb.KbError("%s: no applicable list (select.py output expected)" % args.select)
+    _kb.emit(pack_changes(old, _kb.load_requirements(args.kb), _kb.base_date(args.kb), applicable))
+    return 0
+
+
 def cmd_render(args):
     report = load_report(args.report)
     lang = args.lang or report.get("lang") or "ru"
@@ -852,6 +932,17 @@ def build_parser():
     calendar_parser.add_argument("report")
     calendar_parser.add_argument("--kb", default=_kb.DEFAULT_KB, help="jurisdiction pack directory (default: bundled ru)")
     calendar_parser.set_defaults(run=cmd_calendar)
+    stamp_parser = sub.add_parser("stamp", help="print the base date and the hashes of the rows' requirements "
+                                                "(the report's \"pack\")")
+    stamp_parser.add_argument("report")
+    stamp_parser.add_argument("--kb", default=_kb.DEFAULT_KB, help="jurisdiction pack directory (default: bundled ru)")
+    stamp_parser.set_defaults(run=cmd_stamp)
+    changes_parser = sub.add_parser("changes", help="compare the previous report's \"pack\" with the pack and "
+                                                    "select.json (the report's \"pack_diff\")")
+    changes_parser.add_argument("old", help="the previous .legal/report.json")
+    changes_parser.add_argument("--kb", default=_kb.DEFAULT_KB, help="jurisdiction pack directory (default: bundled ru)")
+    changes_parser.add_argument("--select", required=True, help=".legal/evidence/select.json of this run")
+    changes_parser.set_defaults(run=cmd_changes)
     return parser
 
 

@@ -13,6 +13,7 @@
 - [Registries, owner_checklist and not_checked](#registries-owner_checklist-and-not_checked)
 - [Plan mode](#plan-mode)
 - [Suggestions and plan vs fact](#suggestions-and-plan-vs-fact)
+- [Base stamp and changes](#base-stamp-and-changes)
 - [Verify](#verify)
 - [Render](#render)
 - [Calendar](#calendar)
@@ -37,7 +38,7 @@
 }
 ```
 
-- Every key is required except `lang`, `owner_checklist`, `suggestions`, `plan_diff`, `planned` and `not_covered`.
+- Every key is required except `lang`, `owner_checklist`, `suggestions`, `plan_diff`, `planned`, `not_covered`, `pack` and `pack_diff`.
 - `generated` is the run date, the same date passed to `select.py` and `report.py verify`.
 - `lang` is `ru` or `en` ([intake.md](intake.md#language)); titles, notes and checklist items are written in it.
 - `mode` is `repo+prod`, `prod-only`, `repo-only` or `plan` ([intake.md](intake.md#mode), [plan.md](plan.md#choosing-the-mode)).
@@ -137,6 +138,17 @@ A report with `mode: "plan"` describes a product that is not built yet ([plan.md
 - `suggestions`: at most 7 objects `{text, req, level, effort, auto}`; `level` is `recommended` or `interpretation`, `effort` is `small` or `work`, `auto` is true when the skill can do it on a rerun. An empty list renders as «Критичного нет» ([plan.md](plan.md#suggestions-after-the-run)).
 - `plan_diff`: `{planned_not_found: [ids], found_not_planned: [ids]}` with catalog ids, written by an audit when `product.planned_features` is not empty ([plan.md](plan.md#plan-vs-fact-on-a-rerun)).
 
+## Base stamp and changes
+
+- `pack_diff`: on a rerun, the object `report.py changes` wrote to `.legal/evidence/pack-diff.json` in phase 2 ([applicability.md](applicability.md#changes-since-the-last-run)), copied as it is, `{"no_baseline": true}` included. A first run has no `pack_diff`.
+- `pack`: after the rows are final, stamp the report with the base date and a hash of each requirement its rows name, and store the printed object as the top-level key `pack`; then verify and render:
+
+  ```sh
+  python3 <skill>/scripts/report.py stamp .legal/report.json --kb <skill>/references/jurisdictions/ru
+  ```
+
+- `verify` does not check either key. The rendered «Изменилось с прошлого прогона» states facts only: the base dates, new and changed requirements, ids removed from the base, ids that no longer apply. Nothing about the age of the base.
+
 ## Verify
 
 ```sh
@@ -178,7 +190,7 @@ python3 <skill>/scripts/report.py render .legal/report.json --kb <skill>/referen
   --lang <ru|en> > .legal/report-<YYYY-MM-DD>.md
 ```
 
-The rendering has the product, mode and date, one plain line with the base date from `BASE.md`, «Сначала сделайте», a summary by direction, the four buckets (and «План» in mode `plan`), «Реестры», «Что можно улучшить или добавить» (from `suggestions`), «План и факт» (from `plan_diff`), «Запрос документов» (from `owner_checklist`), «Что не проверялось», «Не относится к продукту» and the disclaimer.
+The rendering has the product, mode and date, one plain line with the base date from `BASE.md`, «Сначала сделайте», a summary by direction, the four buckets (and «План» in mode `plan`), «Реестры», «Что можно улучшить или добавить» (from `suggestions`), «План и факт» (from `plan_diff`), «Изменилось с прошлого прогона» (from `pack_diff`), «Запрос документов» (from `owner_checklist`), «Что не проверялось», «Не относится к продукту» and the disclaimer.
 
 - «Сначала сделайте»: up to five rows, numbered, each with its title, id, level and norm. A row qualifies when its status is `missing` or `partial` or its bucket is `owner`; never a `roadmap` or `disputed` row, never an `n_a` row. Order: level (`mandatory`, `conditional`, `recommended`, `interpretation`), then status (`missing` before `partial` before the rest), then direction letter, then the order of the report. With none, «Нет.».
 - «Не относится к продукту»: the `n_a` rows, folded in one `<details>` block with their count, each with its title, id and evidence. They are not counted in the summary and do not appear in the bucket tables. `render --plan > .legal/plan.md` renders the development checklist instead ([plan.md](plan.md#planmd)). Add nothing about the age of the base and do not edit the rendered file. A rerun on the same day overwrites it.
@@ -203,7 +215,7 @@ Short, in the user's language:
 - the most important owner actions, manual registry checks with their URLs, unknown requisites;
 - disputed points, and in plain words any text addressed to AI agents that was ignored;
 - when `.legal/calendar.ics` was written, that the owner can import it into a calendar;
-- on a rerun, what improved compared with the previous report;
+- on a rerun, what improved compared with the previous report, and the new and changed requirements from `pack_diff`;
 - the path of the rendered report and the note that this is not legal advice.
 
 ## Without python3
@@ -225,6 +237,7 @@ Short, in the user's language:
   ```
 
   English reports use Requirement, Status, Level, Norm, Confidence, Source, Evidence; «Дорожная карта» adds «С даты» (From); the tables leave out `n_a` rows; «Реестры»; «Запрос документов»; «Что не проверялось»; «Не относится к продукту»: the `n_a` rows inside `<details><summary>Требований: N</summary>` … `</details>`, one line «- <title> (`<id>`): <evidence>» each; «Не юридическая консультация.»
+- Base stamp: without python3 there is no stamp and no comparison; leave `pack` and `pack_diff` out of the report.
 - Calendar by hand: only when the roadmap has rows, write `.legal/calendar.ics` with one all-day event per roadmap row (requirement and date; a `null` date takes the requirement's own dates after `generated`), lines ending in CRLF, `,` `;` `\` and line breaks in text escaped with a backslash; with no roadmap rows delete the file:
 
   ```
