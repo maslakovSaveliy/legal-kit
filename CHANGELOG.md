@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+After the run: what to do first, what changed since the last run, dates in a calendar, previous editions kept.
+
+### Scripts
+
+- `report.py render` opens with «Сначала сделайте»: up to five `missing`, `partial` or owner-bucket rows (never roadmap, disputed or `n_a`), ordered by level, status and direction. `n_a` rows leave the summary and the bucket tables and are folded at the end under «Не относится к продукту».
+- `report.py calendar` prints the roadmap's future norm dates as an iCalendar file (`.legal/calendar.ics`): one all-day event per requirement and date, lines folded by UTF-8 octets.
+- `report.py stamp` stores the base date and a hash of each requirement in the report as `pack`; `report.py changes` compares it with the current base and `select.json` and the report renders the result (`pack_diff`) as «Изменилось с прошлого прогона». A report without a stamp gives one line: nothing to compare. New optional keys `pack` and `pack_diff`; `version` stays 1.
+- `rules.py` marks a rule whose requirement takes effect later: «с <дата>» when every dated norm is ahead, «частично с <дата>» when some are already in force. The label itself is unchanged.
+
+### Rules
+
+- Two rules for AI features: `generative-ai-service-duties` (interpretation: tell users who owns the results and let them mark AI output) and `store-generative-ai` (platform rule: report offensive output in the app, ask before sending data to a third-party AI). `foreign-processor-needs-notice` also fires on `tech.generative_ai_foreign`. 34 rules.
+
+### Workflow
+
+- A rerun that changes the text of a managed public page first copies the published edition to `.legal/archive/<doc>/<version>-<date>.md` with a line saying when it was in force. The archive is append-only and is not git-ignored.
+- Phase 2 runs `report.py changes` right after `select.py` on a rerun; phase 7 stamps the report and writes the calendar when the roadmap has rows. Every new step has its manual equivalent under «Without python3».
+
 ## [0.3.0] - 2026-11-16
 
 First improvements from the review of 0.2.2: no commit question, unattended runs, tables with a header row.

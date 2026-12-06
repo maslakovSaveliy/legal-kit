@@ -382,3 +382,8 @@ def test_gitignore_keeps_only_answers_and_evidence():
     assert "create `.legal/.gitignore` with `answers.json` and `evidence/`" in read("safety.md")
     assert "lists `answers.json` and `evidence/`" in skill_text()
     assert "not in `.legal/.gitignore`" in subsection(read("documents.md"), "Previous editions")
+
+
+def test_rules_md_line_names_the_future_date_marker():
+    rule = section(read("plan.md"), "RULES.md")
+    assert "«с <дата>»" in rule and "«частично с <дата>»" in rule
