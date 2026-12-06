@@ -6,6 +6,7 @@ the INN/OGRN checksum rules. Every script imports this module first: it also mak
 sure the stdlib `select` module wins over the sibling select.py.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -402,6 +403,17 @@ def requirement_dates(requirement):
 def single_effective_date(requirement):
     """The requirement's own effective_from when it is one ISO date ('mixed' and null give None)."""
     return parse_date(requirement.get("effective_from"))
+
+
+HASH_FIELDS = ("obligation", "source_kind", "legal_confidence", "subjects", "models", "products", "acts",
+               "effective_from", "norm_dates", "templates")
+
+
+def requirement_hash(record):
+    """16 hex chars of sha256 over the fields that change what a requirement asks (not its wording)."""
+    data = json.dumps({key: record.get(key) for key in HASH_FIELDS}, sort_keys=True, ensure_ascii=False,
+                      separators=(",", ":"))
+    return hashlib.sha256(data.encode("utf-8")).hexdigest()[:16]
 
 
 def latest_requirement_date(requirement):

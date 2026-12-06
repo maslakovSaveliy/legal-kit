@@ -4,6 +4,7 @@
 
 - [Inputs](#inputs)
 - [Run select.py](#run-selectpy)
+- [Changes since the last run](#changes-since-the-last-run)
 - [The feature map](#the-feature-map)
 - [Sectors](#sectors)
 - [Platform rules](#platform-rules)
@@ -40,6 +41,17 @@ No other flag is needed when the answers are passed. `--subject`, `--models`, `-
 | `warnings` | features or sectors missing from the map, unknown ids, a map without trigger sections |
 
 Read `warnings`: a feature the map does not know brings no requirement; check it by hand against `requirements/*.jsonl` and, if a topic has no norm in the base, take it to research ([research-rules.md](research-rules.md)). Templates and documents are still candidates: documents.md confirms each one against its own trigger.
+
+## Changes since the last run
+
+On a rerun, right after `select.py` writes `.legal/evidence/select.json` and while the previous `.legal/report.json` still exists, compare the previous run with this one:
+
+```sh
+python3 <skill>/scripts/report.py changes .legal/report.json --kb <skill>/references/jurisdictions/ru \
+  --select .legal/evidence/select.json > .legal/evidence/pack-diff.json
+```
+
+It reads the base stamp (`pack`) of the previous report and prints the base dates of both runs and four lists of ids: `new` (applicable now, not in the previous stamp), `changed` (the requirement changed in substance: its applicability, acts, dates or templates), `removed_from_base` and `no_longer_selected`. A previous report without a stamp gives `{"no_baseline": true}`. Skip the step on a first run. Phase 7 puts the object into the new report as `pack_diff` ([report.md](report.md#base-stamp-and-changes)).
 
 ## The feature map
 
@@ -139,3 +151,5 @@ Do what `select.py` does by hand, with the files under `<skill>/references/juris
 ```
 
    `why` holds only the reasons that apply; `not_applicable` lists the candidates dropped in step 3 with the filter that dropped them.
+
+Changes since the last run need the script: without python3 there is no stamp and no comparison, and the report leaves out `pack` and `pack_diff`.

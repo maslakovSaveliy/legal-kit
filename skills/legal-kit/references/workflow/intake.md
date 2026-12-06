@@ -39,6 +39,7 @@ Read, if present:
 1. `.legal/answers.json`: owner facts and decisions. Schema: [owner-questions.md, section «Схема answers.json»](../jurisdictions/ru/owner-questions.md#схема-answersjson). Keep every value it has; a run may only add newly learned values, correct a value the owner corrected, and refresh `updated`.
 2. `.legal/state.json`: files the skill manages, with sha256. A non-empty `managed` list means this is a rerun ([ui-integration.md](ui-integration.md#reruns-and-statejson)).
 3. `.legal/report.json`: the previous report, for the comparison in the final summary.
+4. `.legal/archive/`: previous editions of the public documents ([documents.md](documents.md#previous-editions)). A run only adds files to it: never edit or delete one.
 
 Never delete these files and never rebuild `answers.json` from scratch. In an older `answers.json`, a key the schema no longer has stays in the file as it is and is not read. If `answers.json` does not parse, stop and show the error; do not overwrite it.
 

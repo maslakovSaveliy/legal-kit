@@ -72,6 +72,14 @@ def test_manual_render_gives_the_row_table():
     assert "| Требование | Статус | Уровень | Норма | Уверенность | Источник | Доказательства |" in manual
 
 
+def test_manual_render_has_do_first_and_n_a():
+    manual = section(read("report.md"), "Without python3")
+    render = section(read("report.md"), "Render")
+    for text in (manual, render):
+        assert "«Сначала сделайте»" in text and "«Не относится к продукту»" in text
+        assert "up to five rows" in text and "not counted in the summary" in text
+
+
 def test_cards_disputed_section_is_read_for_every_assessed_requirement():
     text = read("applicability.md")
     assert '--section "Пробелы и спорные места"' in text and "except those you mark `n_a`" in text
@@ -329,3 +337,53 @@ def test_manual_check_reads_a_header_table_by_column():
     manual = section(read("documents.md"), "Without python3")
     assert "a table with a header row" in manual and "under the column whose header cell is the label" in manual
     assert "only when the table has one value row" in manual
+
+
+def test_calendar_is_written_only_with_roadmap_rows_and_named_in_skill():
+    rule = section(read("report.md"), "Calendar")
+    assert "report.py calendar .legal/report.json" in rule and "> .legal/calendar.ics" in rule
+    assert "only when the roadmap has rows" in rule and "delete" in rule
+    manual = section(read("report.md"), "Without python3")
+    assert "BEGIN:VCALENDAR" in manual and "calendar.ics" in manual
+    assert "- [Calendar](#calendar)" in read("report.md")
+    skill = skill_text()
+    assert "| `calendar.ics` |" in skill and "`scripts/report.py verify|render|calendar" in skill.replace("\\|", "|")
+
+
+def test_rerun_compares_the_base_stamp_and_stores_both_keys():
+    phase2 = section(read("applicability.md"), "Changes since the last run")
+    assert "report.py changes .legal/report.json" in phase2 and "> .legal/evidence/pack-diff.json" in phase2
+    assert "while the previous `.legal/report.json` still exists" in phase2
+    report = read("report.md")
+    assert "report.py stamp .legal/report.json" in report
+    optional = next(line for line in report.splitlines() if line.startswith("- Every key is required except"))
+    assert "`pack`" in optional and "`pack_diff`" in optional
+    assert "«Изменилось с прошлого прогона»" in section(report, "Render")
+    assert "no stamp" in section(report, "Without python3")
+    reruns = section(skill_text(), "Reruns")
+    assert "report.py changes" in reruns and "`pack_diff`" in reruns
+    assert "`scripts/report.py verify|render|calendar|stamp|changes`" in skill_text().replace("\\|", "|")
+
+
+def test_previous_editions_are_archived_append_only():
+    rule = subsection(read("documents.md"), "Previous editions")
+    assert "`.legal/archive/<doc>/<version>-<YYYY-MM-DD>.md`" in rule and "append-only" in rule
+    assert "«Действовала с <дата редакции> по <дата прогона>.»" in rule and "sha256" in rule
+    assert "`consentVersion`" in rule and "`suggestions`" in rule and "never adds" in rule
+    assert "- [Previous editions](#previous-editions)" in read("documents.md")
+    assert "plain file copy" in section(read("documents.md"), "Without python3")
+    assert "`.legal/archive/<doc>/`" in section(read("ui-integration.md"), "Reruns and state.json")
+    assert "| `archive/<doc>/` |" in skill_text()
+    assert "anything in `.legal/archive/`" in section(read("safety.md"), "The .legal folder")
+
+
+def test_gitignore_keeps_only_answers_and_evidence():
+    assert "`.legal/.gitignore` with the two lines `answers.json` and `evidence/`" in read("intake.md")
+    assert "create `.legal/.gitignore` with `answers.json` and `evidence/`" in read("safety.md")
+    assert "lists `answers.json` and `evidence/`" in skill_text()
+    assert "not in `.legal/.gitignore`" in subsection(read("documents.md"), "Previous editions")
+
+
+def test_rules_md_line_names_the_future_date_marker():
+    rule = section(read("plan.md"), "RULES.md")
+    assert "«с <дата>»" in rule and "«частично с <дата>»" in rule

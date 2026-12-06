@@ -349,3 +349,92 @@ def test_rule_lists_have_no_duplicates(path):
         match = re.search(r"^%s: \[(.*)\]$" % key, head, re.M)
         items = [item.strip() for item in match.group(1).split(",") if item.strip()] if match else []
         assert len(items) == len(set(items)), (key, items)
+
+
+# --------------------------------------------------------------------------
+# AI features and dated future norms (0.4.0)
+# --------------------------------------------------------------------------
+
+AI_SERVICE = "ru:obyazannosti-servisa-generativnogo-ii-243-fz"
+AI_STORE = "ru:pravila-storov-generativnyy-ii"
+
+
+def run_real(tmp_path, select_data, *extra):
+    import subprocess
+    path = tmp_path / "select.json"
+    path.write_text(json.dumps(select_data), encoding="utf-8")
+    return subprocess.run([sys.executable, str(SCRIPTS / "rules.py"), "--select", str(path), "--version", "0.4.0",
+                           *map(str, extra)], capture_output=True, text=True)
+
+
+def picked_ids(select_data, today=None):
+    if str(SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SCRIPTS))
+    spec = importlib.util.spec_from_file_location("legalkit_rules_04", SCRIPTS / "rules.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return [r["id"] for r in module.pick(rules(), select_data, requirements())]
+
+
+def test_rules_pick_generative_ai_foreign():
+    data = select_out(["ru:transgranichnaya-peredacha-pdn"], features=["tech.generative_ai_foreign"])
+    assert "foreign-processor-needs-notice" in picked_ids(data)
+
+
+def test_rules_pick_generative_ai_rules():
+    ids = picked_ids(select_out([AI_SERVICE, AI_STORE], features=["tech.generative_ai"], products=["ios"]))
+    assert "generative-ai-service-duties" in ids and "store-generative-ai" in ids
+    ids = picked_ids(select_out([AI_SERVICE, AI_STORE], features=["tech.generative_ai"], products=["site"]))
+    assert "generative-ai-service-duties" in ids and "store-generative-ai" not in ids
+
+
+def test_generative_ai_rule_labels():
+    loaded = rules()
+    assert loaded["generative-ai-service-duties"]["reqs"] == [AI_SERVICE]
+    assert loaded["generative-ai-service-duties"]["basis"] == "interpretation"  # API wrapper as provider: a reading
+    assert loaded["store-generative-ai"]["basis"] == "platform"
+    assert loaded["store-generative-ai"]["products"] == ["ios", "android"]
+
+
+def test_rules_future_requirement_marked_with_date(tmp_path):
+    data = select_out(["ru:t-future"])
+    ru = [l for l in rule_lines(run_rules(tmp_path, data).stdout) if "Будущая норма" in l][0]
+    assert ru.startswith("- Будущая норма — ru:t-future, норма с 2027-03-01; как: ")
+    en = [l for l in rule_lines(run_rules(tmp_path, data, "--lang", "en").stdout) if "Future norm" in l][0]
+    assert "ru:t-future, norm from 2027-03-01; how: " in en
+
+
+def test_rules_partly_future_marked_partly(tmp_path):
+    out = run_real(tmp_path, select_out([AI_SERVICE], features=["tech.generative_ai"]), "--today", "2026-12-06")
+    assert out.returncode == 0, out.stderr
+    line = [l for l in rule_lines(out.stdout) if AI_SERVICE in l][0]
+    assert "трактовка частично с 2027-03-01;" in line
+    out = run_real(tmp_path, select_out([AI_SERVICE], features=["tech.generative_ai"]), "--today", "2026-08-01")
+    line = [l for l in rule_lines(out.stdout) if AI_SERVICE in l][0]
+    assert "трактовка с 2026-09-01;" in line  # every dated norm still ahead: the earliest date
+
+
+def test_rules_partly_future_on_the_fixture_pack(tmp_path):
+    # ru:t-mixed: one norm from 2025-09-01, one from 2027-09-01; run date 2026-10-24
+    rows = rule_lines(run_rules(tmp_path, select_out(["ru:t-always", "ru:t-mixed"])).stdout)
+    assert not any("ru:t-mixed" in l for l in rows)  # no fixture rule names it; the marker is per rule
+    kb = load_kb()
+    spec = importlib.util.spec_from_file_location("legalkit_rules_04b", SCRIPTS / "rules.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    from datetime import date
+    reqs = kb.load_requirements(str(FIX_KB))
+    assert module.date_marker(["ru:t-mixed"], reqs, date(2026, 10, 24)) == ("partly", "2027-09-01")
+    assert module.date_marker(["ru:t-future"], reqs, date(2026, 10, 24)) == ("from", "2027-03-01")
+    assert module.date_marker(["ru:t-always"], reqs, date(2026, 10, 24)) is None
+    assert module.date_marker(["ru:t-always", "ru:t-future"], reqs, date(2026, 10, 24)) == ("partly", "2027-03-01")
+    assert module.date_marker(["ru:t-future"], reqs, None) is None
+
+
+def test_rules_no_marker_when_in_force(tmp_path):
+    lines = rule_lines(run_rules(tmp_path, select_out(["ru:t-always"])).stdout)
+    line = [l for l in lines if "Политика опубликована" in l][0]
+    assert ", норма; как: " in line and " с 20" not in line
+    out = run_real(tmp_path, select_out([AI_SERVICE], features=["tech.generative_ai"]), "--today", "2027-03-01")
+    line = [l for l in rule_lines(out.stdout) if AI_SERVICE in l][0]
+    assert "трактовка; как: " in line

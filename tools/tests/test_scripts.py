@@ -2011,8 +2011,8 @@ def test_render_ru_sections_and_base_line(tmp_path, capsys):
     assert not any(word in md.lower() for word in ("устарел", "outdated", "stale"))
     assert [l for l in lines if l.strip()][-1] == "Не юридическая консультация."
     # grouped by direction: A (Privacy policy), C (counters), N (future)
-    assert md.index("Counters load before consent") > md.index("## Сделать вам")
-    assert md.index("Notice about rights to results") > md.index("## Дорожная карта")
+    assert "Counters load before consent" in md.split("## Сделать вам")[1].split("## Спорно")[0]
+    assert md.index("Notice about rights to results", md.index("## Сделать вам")) > md.index("## Дорожная карта")
     assert "2027-03-01" in md.split("## Дорожная карта")[1].split("## Реестры")[0]
     assert "Privacy policy \\| page exists" in md  # table cell escaping
     assert "app/page.tsx:12" in md and "https://shop.example.test/" in md
@@ -2041,7 +2041,8 @@ def test_render_owner_checklist_section(tmp_path, capsys):
 
 def test_render_en(tmp_path, capsys):
     md = render(tmp_path, render_report(), capsys, "--lang", "en")
-    for heading in ("## Done", "## To do (owner)", "## Disputed", "## Roadmap", "## Registries", "## Not checked"):
+    for heading in ("## Do first", "## Done", "## To do (owner)", "## Disputed", "## Roadmap", "## Registries",
+                    "## Not checked"):
         assert heading in md, heading
     assert md.splitlines().count("Requirements base: 2026-10-16") == 1
     assert [l for l in md.splitlines() if l.strip()][-1] == "Not legal advice."
@@ -2074,12 +2075,284 @@ def test_render_survives_wrongly_typed_reports(tmp_path, capsys):
                         "evidence": "app/page.tsx:1", "norm": 152, "confidence": {}, "source": None},
                        {"req": 7, "title": None, "bucket": ["owner"]}, "junk", 3,
                        {"req": "ru:t-always", "title": "ok", "bucket": "roadmap", "effective_from": 20270301,
-                        "evidence": [5, {"file": "a.py", "line": 3}, {"url": "https://x.test"}]}]}
+                        "evidence": [5, {"file": "a.py", "line": 3}, {"url": "https://x.test"}]},
+                       {"status": "n_a", "title": 7, "req": 9, "evidence": "x"},
+                       {"status": "missing", "bucket": "owner", "title": ["t"], "level": 3, "norm": 5}]}
     md = render(tmp_path, report, capsys, "--lang", "en")
     assert "## Done" in md and "app/page.tsx" not in md and "a.py:3" in md and md.rstrip().endswith("Not legal advice.")
     for lang_value in ("en", "ru"):
         report["lang"] = lang_value
         render(tmp_path, report, capsys)
+
+
+def test_priority_rows_order():
+    report = load("report")
+    reqs = {"ru:a": {"dir": "B"}, "ru:b": {"dir": "A"}}
+    rows = [
+        {"req": "ru:b", "status": "partial", "level": "recommended", "bucket": "owner"},
+        {"req": "ru:a", "status": "missing", "level": "mandatory", "bucket": "owner"},
+        {"req": "ru:b", "status": "missing", "level": "mandatory", "bucket": "owner"},
+        {"req": "ru:a", "status": "not_visible", "level": "conditional", "bucket": "roadmap"},
+        {"req": "ru:a", "status": "missing", "level": "conditional", "bucket": "disputed"},
+        {"req": "ru:a", "status": "n_a", "level": "mandatory", "bucket": "done"},
+        {"req": "ru:a", "status": "present", "level": "conditional", "bucket": "done"},
+    ]
+    top = report.priority_rows(rows, reqs, limit=5)
+    assert top == [rows[2], rows[1], rows[0]]  # mandatory+missing A before B, then recommended
+
+
+def test_priority_rows_owner_bucket_and_limit():
+    report = load("report")
+    rows = [{"req": "ru:x%d" % i, "status": "not_visible", "level": "conditional", "bucket": "owner"}
+            for i in range(7)]
+    assert report.priority_rows(rows, {}, limit=5) == rows[:5]  # owner bucket counts, original order breaks ties
+
+
+def test_priority_rows_bad_types():
+    report = load("report")
+    rows = [{"req": 5, "status": "missing", "level": 3, "bucket": "owner"}, "junk",
+            {"req": "ru:x", "status": "missing", "level": "mandatory", "bucket": "owner"}]
+    top = report.priority_rows([r for r in rows], {}, limit=5)
+    assert top[0]["req"] == "ru:x" and len(top) == 2
+
+
+def test_render_do_first_after_base_line(tmp_path, capsys):
+    md = render(tmp_path, render_report(), capsys, "--lang", "ru")
+    assert md.index("База требований:") < md.index("## Сначала сделайте") < md.index("## Сводка по направлениям")
+    block = md.split("## Сначала сделайте")[1].split("## Сводка")[0]
+    assert block.strip().startswith("1. ")
+    assert "Counters load before consent (`ru:t-analytics`) — при условии; Test-FZ st. 1" in block
+    assert "Trial turns into a paid plan" not in block and "Notice about rights" not in block
+
+
+def test_render_do_first_empty_says_none(tmp_path, capsys):
+    md = render(tmp_path, make_report(good_row()), capsys, "--lang", "en")
+    block = md.split("## Do first")[1].split("## Summary")[0]
+    assert block.strip() == "None."
+
+
+def test_render_n_a_in_details_not_in_summary(tmp_path, capsys):
+    report = make_report(good_row(), good_row(req="ru:t-bylaw", element=None, level="conditional",
+                                              status="n_a", evidence=[], bucket="done", title="Not ours"))
+    md = render(tmp_path, report, capsys, "--lang", "ru")
+    done = md.split("## Сделано")[1].split("## Сделать вам")[0]
+    assert "Not ours" not in done
+    summary = md.split("## Сводка по направлениям")[1].split("## Сделано")[0]
+    assert "C. " not in summary  # the n_a row's direction is not counted
+    tail = md.split("## Не относится к продукту")[1]
+    assert "<details><summary>Требований: 1</summary>" in tail and "Not ours (`ru:t-bylaw`)" in tail
+    assert "</details>" in tail
+    assert md.index("## Что не проверялось") < md.index("## Не относится к продукту")
+    assert "## Не относится к продукту" not in render(tmp_path, make_report(good_row()), capsys, "--lang", "ru")
+
+
+def test_render_n_a_line_carries_the_evidence(tmp_path, capsys):
+    report = make_report(good_row(status="n_a", bucket="done", title="Not ours",
+                                  evidence=[{"file": "app/a.tsx", "line": 4}]))
+    md = render(tmp_path, report, capsys, "--lang", "en")
+    tail = md.split("## Not applicable to the product")[1]
+    assert "- Not ours (`ru:t-always`): app/a.tsx:4" in tail and "Requirements: 1" in tail
+
+
+def calendar(tmp_path, report, capsys):
+    path = tmp_path / "report.json"
+    path.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
+    return run_main("report", ["calendar", path, "--kb", KB], capsys)
+
+
+def roadmap_row(**overrides):
+    row = dict(req="ru:t-future", element=None, level="conditional", status="not_visible", evidence=[],
+               effective_from="2027-03-01", bucket="roadmap", title="Notice about rights to results",
+               norm="Test-FZ st. 5")
+    row.update(overrides)
+    return good_row(**row)
+
+
+def test_calendar_one_event_per_req_date(tmp_path, capsys):
+    code, out = calendar(tmp_path, make_report(good_row(), roadmap_row(), roadmap_row(title="Again")), capsys)
+    assert code == 0 and out.count("BEGIN:VEVENT") == 1 and out.count("END:VEVENT") == 1
+    assert "DTSTART;VALUE=DATE:20270301" in out and "DTEND;VALUE=DATE:20270302" in out
+    assert "UID:ru:t-future-20270301@legal-kit" in out
+    assert "SUMMARY:Notice about rights to results" in out
+    unfolded = out.replace("\r\n ", "")
+    assert "DESCRIPTION:Test-FZ st. 5 (ru:t-future) http://pravo.gov.ru/proxy/ips/?docbody=&nd=1" in unfolded
+    assert out.startswith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//legal-kit//calendar//RU\r\n")
+    assert out.endswith("END:VCALENDAR\r\n")
+
+
+def test_calendar_deterministic(tmp_path, capsys):
+    report = make_report(roadmap_row(), roadmap_row(req="ru:t-mixed", effective_from="2027-09-01", title="Later"))
+    first = calendar(tmp_path, report, capsys)[1]
+    assert first == calendar(tmp_path, report, capsys)[1]
+    assert "DTSTAMP:%sT000000Z" % TODAY.replace("-", "") in first
+    assert first.index("20270301") < first.index("20270901")
+    raw = first.encode("utf-8")
+    assert raw.count(b"\n") == raw.count(b"\r\n") and raw.endswith(b"\r\n")
+
+
+def test_calendar_folds_utf8_by_octets():
+    report = load("report")
+    title = "Уведомление " * 30
+    text = report.ics([("2027-03-01", "ru:t-future", {"title": title})], "2026-10-18")
+    lines = text.split("\r\n")[:-1]
+    assert all(len(line.encode("utf-8")) <= 75 for line in lines)
+    assert any(line.startswith(" ") for line in lines)
+    import re
+    unfolded = re.sub("\r\n ", "", text)
+    assert "SUMMARY:" + title + "\r\n" in unfolded
+
+
+def test_calendar_escapes():
+    report = load("report")
+    text = report.ics([("2027-03-01", "ru:t-future", {"title": "a,b;c\\d\ne"})], "2026-10-18")
+    assert "SUMMARY:a\\,b\\;c\\\\d\\ne\r\n" in text
+
+
+def test_calendar_null_effective_from_uses_norm_dates(tmp_path, capsys):
+    # ru:t-mixed: one norm from 2025-09-01 (past), one from 2027-09-01 (future); generated is TODAY
+    code, out = calendar(tmp_path, make_report(roadmap_row(req="ru:t-mixed", effective_from=None)), capsys)
+    assert code == 0 and out.count("BEGIN:VEVENT") == 1
+    assert "DTSTART;VALUE=DATE:20270901" in out and "20250901" not in out
+
+
+def test_calendar_null_effective_from_without_a_valid_generated_date_gives_nothing(tmp_path, capsys):
+    report = make_report(roadmap_row(req="ru:t-mixed", effective_from=None), generated="soon")
+    assert calendar(tmp_path, report, capsys) == (0, "")
+
+
+def test_calendar_row_without_requirement_id(tmp_path, capsys):
+    code, out = calendar(tmp_path, make_report(roadmap_row(req=None, title="Future part")), capsys)
+    assert code == 0 and out.count("BEGIN:VEVENT") == 1 and "SUMMARY:Future part" in out
+    assert "UID:" in out and "@legal-kit" in out
+
+
+def test_calendar_empty_without_roadmap(tmp_path, capsys):
+    assert calendar(tmp_path, make_report(good_row()), capsys) == (0, "")
+
+
+def test_calendar_survives_bad_types(tmp_path, capsys):
+    report = make_report(good_row())
+    report["rows"] = ["x", {"bucket": "roadmap", "effective_from": 7, "req": None},
+                      {"bucket": "roadmap", "effective_from": None, "req": ["ru:t-mixed"], "title": 5},
+                      {"bucket": ["roadmap"], "effective_from": "2027-03-01", "req": "ru:t-future"}]
+    report["generated"] = 20261018
+    assert calendar(tmp_path, report, capsys) == (0, "")
+    report["rows"].append({"bucket": "roadmap", "effective_from": "2027-03-01", "req": "ru:t-future", "title": 5,
+                           "norm": ["x"], "sources": "http://x"})
+    code, out = calendar(tmp_path, report, capsys)
+    assert code == 0 and out.count("BEGIN:VEVENT") == 1 and "SUMMARY:5" in out
+
+
+def test_calendar_bad_input_exits_2(tmp_path):
+    assert run_cli("report", "calendar", tmp_path / "missing.json", "--kb", KB).returncode == 2
+
+
+def test_requirement_hash_ignores_wording():
+    kb = load("_kb")
+    record = {"id": "ru:x", "title": "A", "summary": "s", "tech": [{"kind": "norm", "text": "t"}],
+              "obligation": "general", "source_kind": "law", "legal_confidence": "high", "subjects": ["ul"],
+              "models": ["b2c"], "products": ["site"], "acts": ["Test-FZ st. 1"], "effective_from": "2022-09-01",
+              "norm_dates": [{"norm": "Test-FZ st. 1", "from": "2022-09-01"}], "templates": []}
+    reworded = dict(record, title="B", summary="other", tech=[], card="cards/x.md")
+    digest = kb.requirement_hash(record)
+    assert digest == kb.requirement_hash(reworded)
+    assert len(digest) == 16 and all(c in "0123456789abcdef" for c in digest)
+    moved = dict(record, norm_dates=[{"norm": "Test-FZ st. 1", "from": "2023-09-01"}])
+    assert kb.requirement_hash(moved) != digest
+    assert kb.HASH_FIELDS == ("obligation", "source_kind", "legal_confidence", "subjects", "models", "products",
+                              "acts", "effective_from", "norm_dates", "templates")
+
+
+def test_requirement_hash_key_order_independent():
+    kb = load("_kb")
+    record = {"obligation": "general", "acts": ["a"], "norm_dates": [{"norm": "a", "from": "2022-09-01"}]}
+    shuffled = {"norm_dates": [{"from": "2022-09-01", "norm": "a"}], "acts": ["a"], "obligation": "general"}
+    assert kb.requirement_hash(record) == kb.requirement_hash(shuffled)
+
+
+def write_json(tmp_path, name, data):
+    path = tmp_path / name
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def fixture_hash(req):
+    kb = load("_kb")
+    return kb.requirement_hash(kb.load_requirements(KB)[req])
+
+
+def test_stamp_matches_rows(tmp_path, capsys):
+    report = make_report(good_row(req="ru:t-analytics", element=None), good_row(),
+                         good_row(req="ru:no-such-id", element=None), good_row(req=None, element=None), "junk")
+    code, out = run_json("report", ["stamp", write_json(tmp_path, "r.json", report), "--kb", KB], capsys)
+    assert code == 0 and out["base_date"] == load("_kb").base_date(KB) == "2026-10-16"
+    assert out["hashes"] == {"ru:t-always": fixture_hash("ru:t-always"),
+                             "ru:t-analytics": fixture_hash("ru:t-analytics")}
+    assert list(out["hashes"]) == sorted(out["hashes"])  # sorted keys: the stamp is stable across row order
+
+
+def changes(tmp_path, capsys, old, select):
+    old_path = write_json(tmp_path, "old.json", old)
+    select_path = write_json(tmp_path, "select.json", select)
+    return run_main("report", ["changes", old_path, "--kb", KB, "--select", select_path], capsys)
+
+
+def test_changes_categories(tmp_path, capsys):
+    old = make_report(good_row(), pack={"base_date": "2026-09-01", "hashes": {
+        "ru:t-always": fixture_hash("ru:t-always"), "ru:t-analytics": "0" * 16,
+        "ru:t-bylaw": fixture_hash("ru:t-bylaw"), "ru:gone": "x"}})
+    select = {"applicable": [{"id": "ru:t-always"}, {"id": "ru:t-analytics"}, {"id": "ru:t-b2c"}, "junk", {"id": 5}]}
+    code, out = changes(tmp_path, capsys, old, select)
+    assert code == 0
+    assert json.loads(out) == {"base_from": "2026-09-01", "base_to": "2026-10-16", "new": ["ru:t-b2c"],
+                               "changed": ["ru:t-analytics"], "removed_from_base": ["ru:gone"],
+                               "no_longer_selected": ["ru:t-bylaw"]}
+
+
+def test_changes_no_baseline(tmp_path, capsys):
+    select = {"applicable": [{"id": "ru:t-always"}]}
+    for old in (make_report(good_row()), make_report(good_row(), pack="x"),
+                make_report(good_row(), pack={"hashes": ["ru:t-always"]})):
+        code, out = changes(tmp_path, capsys, old, select)
+        assert code == 0 and json.loads(out) == {"no_baseline": True}
+
+
+def test_changes_bad_select_exits_2(tmp_path, capsys):
+    old = make_report(good_row(), pack={"base_date": None, "hashes": {}})
+    for select in ({"applicable": "x"}, ["ru:t-always"], {}):
+        code, _ = changes(tmp_path, capsys, old, select)
+        assert code == 2
+    assert run_cli("report", "changes", tmp_path / "missing.json", "--kb", KB,
+                   "--select", write_json(tmp_path, "s.json", {"applicable": []})).returncode == 2
+
+
+def test_render_pack_diff_section(tmp_path, capsys):
+    diff = {"base_from": "2026-09-01", "base_to": "2026-10-16", "new": ["ru:t-b2c"], "changed": [],
+            "removed_from_base": ["ru:gone"], "no_longer_selected": []}
+    report = make_report(good_row(), pack_diff=diff, owner_checklist=["Contract"],
+                         plan_diff={"planned_not_found": [], "found_not_planned": []})
+    ru = render(tmp_path, report, capsys, "--lang", "ru")
+    assert ru.index("## План и факт") < ru.index("## Изменилось с прошлого прогона") < ru.index("## Запрос документов")
+    block = ru.split("## Изменилось с прошлого прогона")[1].split("\n## ")[0]
+    assert "- База: 2026-09-01 → 2026-10-16" in block and "- Новые требования: `ru:t-b2c`" in block
+    assert "- Изменились по существу: —" in block and "- Убраны из базы: `ru:gone`" in block
+    assert "- Больше не относятся к продукту: —" in block
+    en = render(tmp_path, report, capsys, "--lang", "en")
+    assert "## Changed since the last run" in en and "- New requirements: `ru:t-b2c`" in en
+    report["pack_diff"] = {"no_baseline": True}
+    ru = render(tmp_path, report, capsys, "--lang", "ru")
+    block = ru.split("## Изменилось с прошлого прогона")[1].split("\n## ")[0]
+    assert block.strip() == "Сравнивать не с чем: в прошлом отчёте нет отметки базы."
+    assert "Изменилось с прошлого прогона" not in render(tmp_path, make_report(good_row()), capsys, "--lang", "ru")
+    report["pack_diff"] = {"new": "x", "changed": [5, None], "base_from": 3}
+    assert "## Changed since the last run" in render(tmp_path, report, capsys, "--lang", "en")
+
+
+def test_verify_ignores_the_pack_stamp(tmp_path, capsys):
+    report = make_report(good_row(), pack={"base_date": "2020-01-01", "hashes": {"ru:t-always": "0" * 16}},
+                         pack_diff={"no_baseline": True})
+    code, issues = verify(tmp_path, report, capsys)
+    assert code == 0 and issues == []
 
 
 def test_render_bad_input_exits_2(tmp_path, capsys):
