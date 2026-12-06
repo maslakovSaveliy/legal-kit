@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-06
+
 After the run: what to do first, what changed since the last run, dates in a calendar, previous editions kept.
 
 ### Scripts
