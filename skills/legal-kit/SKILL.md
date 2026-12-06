@@ -68,6 +68,7 @@ Everything the skill keeps lives in `.legal/`:
 | `report.json`, `report-YYYY-MM-DD.md` | the report and its rendering |
 | `calendar.ics` | future norm dates of the report's roadmap as an iCalendar file |
 | `drafts/<doc>.md` | document drafts for the owner; they may keep placeholders, public pages may not |
+| `archive/<doc>/` | previous editions of the public documents, append-only, kept in git ([documents.md](references/workflow/documents.md#previous-editions)) |
 | `plan.md` | mode `plan`: the development checklist with requirement ids |
 | `RULES.md` | rules for the agent that writes the code; one link line in `CLAUDE.md`, `AGENTS.md` or `.cursor/rules/` with the owner's OK |
 | `paste/<platform>/` | paste-ready artifacts when there is no repo, the site runs on a no-code platform, or a mobile app has no website to host its documents |

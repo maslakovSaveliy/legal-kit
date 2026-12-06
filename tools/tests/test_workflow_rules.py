@@ -363,3 +363,22 @@ def test_rerun_compares_the_base_stamp_and_stores_both_keys():
     reruns = section(skill_text(), "Reruns")
     assert "report.py changes" in reruns and "`pack_diff`" in reruns
     assert "`scripts/report.py verify|render|calendar|stamp|changes`" in skill_text().replace("\\|", "|")
+
+
+def test_previous_editions_are_archived_append_only():
+    rule = subsection(read("documents.md"), "Previous editions")
+    assert "`.legal/archive/<doc>/<version>-<YYYY-MM-DD>.md`" in rule and "append-only" in rule
+    assert "«Действовала с <дата редакции> по <дата прогона>.»" in rule and "sha256" in rule
+    assert "`consentVersion`" in rule and "`suggestions`" in rule and "never adds" in rule
+    assert "- [Previous editions](#previous-editions)" in read("documents.md")
+    assert "plain file copy" in section(read("documents.md"), "Without python3")
+    assert "`.legal/archive/<doc>/`" in section(read("ui-integration.md"), "Reruns and state.json")
+    assert "| `archive/<doc>/` |" in skill_text()
+    assert "anything in `.legal/archive/`" in section(read("safety.md"), "The .legal folder")
+
+
+def test_gitignore_keeps_only_answers_and_evidence():
+    assert "`.legal/.gitignore` with the two lines `answers.json` and `evidence/`" in read("intake.md")
+    assert "create `.legal/.gitignore` with `answers.json` and `evidence/`" in read("safety.md")
+    assert "lists `answers.json` and `evidence/`" in skill_text()
+    assert "not in `.legal/.gitignore`" in subsection(read("documents.md"), "Previous editions")

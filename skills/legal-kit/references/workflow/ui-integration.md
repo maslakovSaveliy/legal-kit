@@ -154,6 +154,7 @@ Catalogs and other shared files take the kind of their main change. On a rerun:
 
 - a managed path whose sha256 equals the file on disk belongs to the skill: update it in place;
 - a different sha256 means someone edited it: leave it untouched and list it, with the difference, in the report («Сделать вам»);
+- before changing the text of a managed `page` whose sha256 matches, copy the published edition to `.legal/archive/<doc>/` ([documents.md](documents.md#previous-editions));
 - before inserting a checkbox, banner, footer block, route or log model, look for one that already exists (by path in `state.json` and by searching the code) and update it instead;
 - a rerun with nothing new changes no project file; only the dated report is rewritten;
 - keep one entry per path, refresh each sha256 after the last edit (`shasum -a 256 <file>` or `sha256sum <file>`), and keep entries of earlier runs.

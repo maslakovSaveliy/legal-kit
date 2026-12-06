@@ -6,6 +6,7 @@
 - [Drafting from a template](#drafting-from-a-template)
   - [Blocks and conditions](#blocks-and-conditions)
   - [Placeholders](#placeholders)
+  - [Previous editions](#previous-editions)
   - [Drafts and public pages](#drafts-and-public-pages)
   - [Disputed places](#disputed-places)
 - [Documents without a template](#documents-without-a-template)
@@ -60,6 +61,17 @@ Each `{{ИМЯ}}` has a hint in `placeholders.json` and a row in section 5 of `m
 A foreign owner (`owner.status` `foreign`) has its own variant only in the requisites template (variant Г of `svedeniya-o-prodavce-i-vladelce-sayta`, with `{{СТРАНА_РЕГИСТРАЦИИ}}` and `{{РЕГИСТРАЦИОННЫЙ_НОМЕР}}`). The other templates name the owner by Russian identifiers: «ИНН {{ИНН}}», «ОГРН {{ОГРН_ИЛИ_ОГРНИП}}» or «ОГРНИП {{ОГРН_ИЛИ_ОГРНИП}}», a bare `{{ОГРН_ИЛИ_ОГРНИП}}` (the offer's signature lines), an address «по ЕГРЮЛ». For a foreign owner, in every such place of a draft: the OGRN identifier becomes «страна регистрации {{СТРАНА_РЕГИСТРАЦИИ}}, регистрационный номер {{РЕГИСТРАЦИОННЫЙ_НОМЕР}}», «ИНН {{ИНН}}» stays only when the owner gives an INN, «по ЕГРЮЛ» is dropped, and the offer takes its `[юридическое лицо:]` fork. The values come from `owner.country` (the country named in Russian) and `owner.reg_number`; a withheld registration number is `РЕГИСТРАЦИОННЫЙ_НОМЕР` in `owner.withheld`. Only the identifiers change; the rest of the template text stays as it is. `check_docs.py` reports an OGRN label in a foreign owner's document as a mismatch and checks that the number after «регистрационный номер» is `owner.reg_number`.
 
 Template defaults are not placeholders to ask about: the edition date is the run date; the version continues the existing document's numbering or starts at 1.0; a variant from section 6 follows [Disputed places](#disputed-places).
+
+### Previous editions
+
+A rerun that changes the text of a public document the skill manages (an entry of kind `page` in `.legal/state.json` whose sha256 matches the file) keeps the edition it replaces:
+
+- Before the edit, copy the current published text to `.legal/archive/<doc>/<version>-<YYYY-MM-DD>.md`, where `<doc>` is the template or document name and the version and date are the edition in the document's header («Редакция … от …»); a header without a version gives `<YYYY-MM-DD>.md`.
+- Add one first line to the copy: «Действовала с <дата редакции> по <дата прогона>.» ("In force from <edition date> to <run date>." for an English translation).
+- The new text gets the next version number and the run date as its edition date.
+- The archive is append-only: never edit or delete a file in it. It is not in `.legal/.gitignore`, so the owner commits it with the project.
+- The consent texts' `consentVersion` in the project code is a separate numbering; archiving a page does not change it.
+- A «Предыдущие редакции» link on the site is only a proposal in `suggestions`; the skill never adds it.
 
 ### Drafts and public pages
 
@@ -125,3 +137,5 @@ Repeat until it exits 0. The pages built from the drafts carry the same text, wi
 ## Without python3
 
 Check the drafts and pages by hand: search for `{{` and `[если`; on a public page every `{{…}}` with a Cyrillic name must be a requisite listed in `owner.withheld`, and per-user values use the project's interpolation; recompute the check digits (a 10-digit INN: the first 9 digits times 2, 4, 10, 3, 5, 9, 4, 6, 8, summed, mod 11 mod 10, equal the 10th digit; a 12-digit INN: the first 10 digits times 7, 2, 4, 10, 3, 5, 9, 4, 6, 8 give the 11th digit and the first 11 times 3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8 give the 12th, each sum mod 11 mod 10; a 13-digit OGRN: the number formed by the first 12 digits mod 11 mod 10 is the 13th digit; a 15-digit OGRNIP: the first 14 digits mod 13 mod 10 is the 15th), or list the numbers in «Сделать вам» for the owner to confirm against the registry; in a table with a header row, read each number under the column whose header cell is the label (ИНН, ИНН/КПП, ОГРН, ОГРНИП); compare every requisite with `answers.json`, for such a table only when the table has one value row (several rows list recipients, not the owner); read each `pattern_text` of `<skill>/references/jurisdictions/ru/forbidden-clauses.json` for the offer's template and search the offer for those wordings with `grep -F`.
+
+Previous editions need no script: a plain file copy into `.legal/archive/<doc>/`, as [Previous editions](#previous-editions) says, nothing else.
