@@ -193,7 +193,9 @@ python3 <skill>/scripts/report.py render .legal/report.json --kb <skill>/referen
 The rendering has the product, mode and date, one plain line with the base date from `BASE.md`, «Сначала сделайте», a summary by direction, the four buckets (and «План» in mode `plan`), «Реестры», «Что можно улучшить или добавить» (from `suggestions`), «План и факт» (from `plan_diff`), «Изменилось с прошлого прогона» (from `pack_diff`), «Запрос документов» (from `owner_checklist`), «Что не проверялось», «Не относится к продукту» and the disclaimer.
 
 - «Сначала сделайте»: up to five rows, numbered, each with its title, id, level and norm. A row qualifies when its status is `missing` or `partial` or its bucket is `owner`; never a `roadmap` or `disputed` row, never an `n_a` row. Order: level (`mandatory`, `conditional`, `recommended`, `interpretation`), then status (`missing` before `partial` before the rest), then direction letter, then the order of the report. With none, «Нет.».
-- «Не относится к продукту»: the `n_a` rows, folded in one `<details>` block with their count, each with its title, id and evidence. They are not counted in the summary and do not appear in the bucket tables. `render --plan > .legal/plan.md` renders the development checklist instead ([plan.md](plan.md#planmd)). Add nothing about the age of the base and do not edit the rendered file. A rerun on the same day overwrites it.
+- «Не относится к продукту»: the `n_a` rows, folded in one `<details>` block with their count, each with its title, id and evidence. They are not counted in the summary and do not appear in the bucket tables.
+
+`render --plan > .legal/plan.md` renders the development checklist instead ([plan.md](plan.md#planmd)). Add nothing about the age of the base and do not edit the rendered file. A rerun on the same day overwrites it.
 
 ## Calendar
 
