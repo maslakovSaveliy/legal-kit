@@ -72,6 +72,14 @@ def test_manual_render_gives_the_row_table():
     assert "| Требование | Статус | Уровень | Норма | Уверенность | Источник | Доказательства |" in manual
 
 
+def test_manual_render_has_do_first_and_n_a():
+    manual = section(read("report.md"), "Without python3")
+    render = section(read("report.md"), "Render")
+    for text in (manual, render):
+        assert "«Сначала сделайте»" in text and "«Не относится к продукту»" in text
+        assert "up to five rows" in text and "not counted in the summary" in text
+
+
 def test_cards_disputed_section_is_read_for_every_assessed_requirement():
     text = read("applicability.md")
     assert '--section "Пробелы и спорные места"' in text and "except those you mark `n_a`" in text

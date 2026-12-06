@@ -2011,8 +2011,8 @@ def test_render_ru_sections_and_base_line(tmp_path, capsys):
     assert not any(word in md.lower() for word in ("устарел", "outdated", "stale"))
     assert [l for l in lines if l.strip()][-1] == "Не юридическая консультация."
     # grouped by direction: A (Privacy policy), C (counters), N (future)
-    assert md.index("Counters load before consent") > md.index("## Сделать вам")
-    assert md.index("Notice about rights to results") > md.index("## Дорожная карта")
+    assert "Counters load before consent" in md.split("## Сделать вам")[1].split("## Спорно")[0]
+    assert md.index("Notice about rights to results", md.index("## Сделать вам")) > md.index("## Дорожная карта")
     assert "2027-03-01" in md.split("## Дорожная карта")[1].split("## Реестры")[0]
     assert "Privacy policy \\| page exists" in md  # table cell escaping
     assert "app/page.tsx:12" in md and "https://shop.example.test/" in md
@@ -2041,7 +2041,8 @@ def test_render_owner_checklist_section(tmp_path, capsys):
 
 def test_render_en(tmp_path, capsys):
     md = render(tmp_path, render_report(), capsys, "--lang", "en")
-    for heading in ("## Done", "## To do (owner)", "## Disputed", "## Roadmap", "## Registries", "## Not checked"):
+    for heading in ("## Do first", "## Done", "## To do (owner)", "## Disputed", "## Roadmap", "## Registries",
+                    "## Not checked"):
         assert heading in md, heading
     assert md.splitlines().count("Requirements base: 2026-10-16") == 1
     assert [l for l in md.splitlines() if l.strip()][-1] == "Not legal advice."
@@ -2074,12 +2075,83 @@ def test_render_survives_wrongly_typed_reports(tmp_path, capsys):
                         "evidence": "app/page.tsx:1", "norm": 152, "confidence": {}, "source": None},
                        {"req": 7, "title": None, "bucket": ["owner"]}, "junk", 3,
                        {"req": "ru:t-always", "title": "ok", "bucket": "roadmap", "effective_from": 20270301,
-                        "evidence": [5, {"file": "a.py", "line": 3}, {"url": "https://x.test"}]}]}
+                        "evidence": [5, {"file": "a.py", "line": 3}, {"url": "https://x.test"}]},
+                       {"status": "n_a", "title": 7, "req": 9, "evidence": "x"},
+                       {"status": "missing", "bucket": "owner", "title": ["t"], "level": 3, "norm": 5}]}
     md = render(tmp_path, report, capsys, "--lang", "en")
     assert "## Done" in md and "app/page.tsx" not in md and "a.py:3" in md and md.rstrip().endswith("Not legal advice.")
     for lang_value in ("en", "ru"):
         report["lang"] = lang_value
         render(tmp_path, report, capsys)
+
+
+def test_priority_rows_order():
+    report = load("report")
+    reqs = {"ru:a": {"dir": "B"}, "ru:b": {"dir": "A"}}
+    rows = [
+        {"req": "ru:b", "status": "partial", "level": "recommended", "bucket": "owner"},
+        {"req": "ru:a", "status": "missing", "level": "mandatory", "bucket": "owner"},
+        {"req": "ru:b", "status": "missing", "level": "mandatory", "bucket": "owner"},
+        {"req": "ru:a", "status": "not_visible", "level": "conditional", "bucket": "roadmap"},
+        {"req": "ru:a", "status": "missing", "level": "conditional", "bucket": "disputed"},
+        {"req": "ru:a", "status": "n_a", "level": "mandatory", "bucket": "done"},
+        {"req": "ru:a", "status": "present", "level": "conditional", "bucket": "done"},
+    ]
+    top = report.priority_rows(rows, reqs, limit=5)
+    assert top == [rows[2], rows[1], rows[0]]  # mandatory+missing A before B, then recommended
+
+
+def test_priority_rows_owner_bucket_and_limit():
+    report = load("report")
+    rows = [{"req": "ru:x%d" % i, "status": "not_visible", "level": "conditional", "bucket": "owner"}
+            for i in range(7)]
+    assert report.priority_rows(rows, {}, limit=5) == rows[:5]  # owner bucket counts, original order breaks ties
+
+
+def test_priority_rows_bad_types():
+    report = load("report")
+    rows = [{"req": 5, "status": "missing", "level": 3, "bucket": "owner"}, "junk",
+            {"req": "ru:x", "status": "missing", "level": "mandatory", "bucket": "owner"}]
+    top = report.priority_rows([r for r in rows], {}, limit=5)
+    assert top[0]["req"] == "ru:x" and len(top) == 2
+
+
+def test_render_do_first_after_base_line(tmp_path, capsys):
+    md = render(tmp_path, render_report(), capsys, "--lang", "ru")
+    assert md.index("База требований:") < md.index("## Сначала сделайте") < md.index("## Сводка по направлениям")
+    block = md.split("## Сначала сделайте")[1].split("## Сводка")[0]
+    assert block.strip().startswith("1. ")
+    assert "Counters load before consent (`ru:t-analytics`) — при условии; Test-FZ st. 1" in block
+    assert "Trial turns into a paid plan" not in block and "Notice about rights" not in block
+
+
+def test_render_do_first_empty_says_none(tmp_path, capsys):
+    md = render(tmp_path, make_report(good_row()), capsys, "--lang", "en")
+    block = md.split("## Do first")[1].split("## Summary")[0]
+    assert block.strip() == "None."
+
+
+def test_render_n_a_in_details_not_in_summary(tmp_path, capsys):
+    report = make_report(good_row(), good_row(req="ru:t-bylaw", element=None, level="conditional",
+                                              status="n_a", evidence=[], bucket="done", title="Not ours"))
+    md = render(tmp_path, report, capsys, "--lang", "ru")
+    done = md.split("## Сделано")[1].split("## Сделать вам")[0]
+    assert "Not ours" not in done
+    summary = md.split("## Сводка по направлениям")[1].split("## Сделано")[0]
+    assert "C. " not in summary  # the n_a row's direction is not counted
+    tail = md.split("## Не относится к продукту")[1]
+    assert "<details><summary>Требований: 1</summary>" in tail and "Not ours (`ru:t-bylaw`)" in tail
+    assert "</details>" in tail
+    assert md.index("## Что не проверялось") < md.index("## Не относится к продукту")
+    assert "## Не относится к продукту" not in render(tmp_path, make_report(good_row()), capsys, "--lang", "ru")
+
+
+def test_render_n_a_line_carries_the_evidence(tmp_path, capsys):
+    report = make_report(good_row(status="n_a", bucket="done", title="Not ours",
+                                  evidence=[{"file": "app/a.tsx", "line": 4}]))
+    md = render(tmp_path, report, capsys, "--lang", "en")
+    tail = md.split("## Not applicable to the product")[1]
+    assert "- Not ours (`ru:t-always`): app/a.tsx:4" in tail and "Requirements: 1" in tail
 
 
 def test_render_bad_input_exits_2(tmp_path, capsys):

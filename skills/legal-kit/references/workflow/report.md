@@ -177,7 +177,10 @@ python3 <skill>/scripts/report.py render .legal/report.json --kb <skill>/referen
   --lang <ru|en> > .legal/report-<YYYY-MM-DD>.md
 ```
 
-The rendering has the product, mode and date, one plain line with the base date from `BASE.md`, a summary by direction, the four buckets (and «План» in mode `plan`), «Реестры», «Что можно улучшить или добавить» (from `suggestions`), «План и факт» (from `plan_diff`), «Запрос документов» (from `owner_checklist`), «Что не проверялось» and the disclaimer. `render --plan > .legal/plan.md` renders the development checklist instead ([plan.md](plan.md#planmd)). Add nothing about the age of the base and do not edit the rendered file. A rerun on the same day overwrites it.
+The rendering has the product, mode and date, one plain line with the base date from `BASE.md`, «Сначала сделайте», a summary by direction, the four buckets (and «План» in mode `plan`), «Реестры», «Что можно улучшить или добавить» (from `suggestions`), «План и факт» (from `plan_diff`), «Запрос документов» (from `owner_checklist`), «Что не проверялось», «Не относится к продукту» and the disclaimer.
+
+- «Сначала сделайте»: up to five rows, numbered, each with its title, id, level and norm. A row qualifies when its status is `missing` or `partial` or its bucket is `owner`; never a `roadmap` or `disputed` row, never an `n_a` row. Order: level (`mandatory`, `conditional`, `recommended`, `interpretation`), then status (`missing` before `partial` before the rest), then direction letter, then the order of the report. With none, «Нет.».
+- «Не относится к продукту»: the `n_a` rows, folded in one `<details>` block with their count, each with its title, id and evidence. They are not counted in the summary and do not appear in the bucket tables. `render --plan > .legal/plan.md` renders the development checklist instead ([plan.md](plan.md#planmd)). Add nothing about the age of the base and do not edit the rendered file. A rerun on the same day overwrites it.
 
 ## Chat summary
 
@@ -201,11 +204,11 @@ Short, in the user's language:
   - rows of `present`, `missing`, `partial` have evidence;
   - `official_runtime` and `platform` rows have URLs, and `official_runtime` URLs and `official` sources are on the allowlist ([research-rules.md](research-rules.md#official-sources));
   - each `effective_from` is one of the requirement's dates, no row outside `roadmap` has a future date, and no row with a `null` date belongs to a requirement with a future date unless it is in `roadmap` (`n_a` rows aside: they stay in `done`).
-- Render by hand into `.legal/report-YYYY-MM-DD.md` with the same sections: title with the product name; product, mode, date; «База требований: <date from BASE.md>»; summary by direction; «Сделано», «Сделать вам», «Спорно», «Дорожная карта» as tables, one line per row, grouped by direction (`### <letter> <name>` from the requirement's `dir`):
+- Render by hand into `.legal/report-YYYY-MM-DD.md` with the same sections: title with the product name; product, mode, date; «База требований: <date from BASE.md>»; «Сначала сделайте»: up to five rows, numbered «N. <title> (`<id>`) — <level>; <norm>», chosen and ordered as in [Render](#render) (`missing`, `partial` or bucket `owner`; no `roadmap`, `disputed` or `n_a` row; by level, then status, then direction); summary by direction, where `n_a` rows are not counted in the summary; «Сделано», «Сделать вам», «Спорно», «Дорожная карта» as tables, one line per row, grouped by direction (`### <letter> <name>` from the requirement's `dir`):
 
   ```
   | Требование | Статус | Уровень | Норма | Уверенность | Источник | Доказательства |
   |---|---|---|---|---|---|---|
   ```
 
-  English reports use Requirement, Status, Level, Norm, Confidence, Source, Evidence; «Дорожная карта» adds «С даты» (From); «Реестры»; «Запрос документов»; «Что не проверялось»; «Не юридическая консультация.»
+  English reports use Requirement, Status, Level, Norm, Confidence, Source, Evidence; «Дорожная карта» adds «С даты» (From); the tables leave out `n_a` rows; «Реестры»; «Запрос документов»; «Что не проверялось»; «Не относится к продукту»: the `n_a` rows inside `<details><summary>Требований: N</summary>` … `</details>`, one line «- <title> (`<id>`): <evidence>» each; «Не юридическая консультация.»

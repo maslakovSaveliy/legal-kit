@@ -416,6 +416,7 @@ TEXT = {
         "base": "База требований", "summary": "Сводка по направлениям", "direction": "Направление",
         "other": "Прочее", "none": "Нет.", "registries": "Реестры", "not_checked": "Что не проверялось",
         "checklist": "Запрос документов",
+        "do_first": "Сначала сделайте", "not_applicable": "Не относится к продукту", "n_a_summary": "Требований: %d",
         "disclaimer": "Не юридическая консультация.",
         "buckets": {"done": "Сделано", "owner": "Сделать вам", "disputed": "Спорно", "roadmap": "Дорожная карта", "plan": "План"},
         "columns": ("Требование", "Статус", "Уровень", "Норма", "Уверенность", "Источник", "Доказательства"),
@@ -447,6 +448,7 @@ TEXT = {
         "base": "Requirements base", "summary": "Summary by direction", "direction": "Direction",
         "other": "Other", "none": "None.", "registries": "Registries", "not_checked": "Not checked",
         "checklist": "Documents to provide",
+        "do_first": "Do first", "not_applicable": "Not applicable to the product", "n_a_summary": "Requirements: %d",
         "disclaimer": "Not legal advice.",
         "buckets": {"done": "Done", "owner": "To do (owner)", "disputed": "Disputed", "roadmap": "Roadmap", "plan": "Plan"},
         "columns": ("Requirement", "Status", "Level", "Norm", "Confidence", "Source", "Evidence"),
@@ -527,9 +529,43 @@ def direction_title(letter, lang, text):
     return "%s. %s" % (letter, DIRECTIONS[letter][0 if lang == "ru" else 1])
 
 
+PRIORITY_LEVELS = ("mandatory", "conditional", "recommended", "interpretation")
+PRIORITY_STATUSES = {"missing": 0, "partial": 1}
+
+
+def priority_rows(rows, requirements, limit=5):
+    """The rows of «Сначала сделайте»: missing, partial or owner-bucket rows (never roadmap, disputed or n_a),
+    ordered by level, then status, then direction, then their place in the report."""
+    picked = []
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            continue
+        status, bucket, level = (row.get(k) if isinstance(row.get(k), str) else None
+                                 for k in ("status", "bucket", "level"))
+        if status == "n_a" or bucket in ("roadmap", "disputed"):
+            continue
+        if status not in PRIORITY_STATUSES and bucket != "owner":
+            continue
+        level_rank = PRIORITY_LEVELS.index(level) if level in PRIORITY_LEVELS else 4
+        status_rank = PRIORITY_STATUSES.get(status, 2)
+        letter = direction_of(row, requirements)
+        picked.append(((level_rank, status_rank, letter == OTHER, letter, index), row))
+    picked.sort(key=lambda pair: pair[0])
+    return [row for _, row in picked[:limit]]
+
+
+def row_title(row):
+    title = as_text(row.get("title")) or "—"
+    if isinstance(row.get("req"), str) and row["req"]:
+        title += " (`%s`)" % row["req"]
+    return title
+
+
 def render(report, requirements, base, lang):
     text = TEXT[lang]
-    rows = [r for r in report["rows"] if isinstance(r, dict)]
+    all_rows = [r for r in report["rows"] if isinstance(r, dict)]
+    rows = [r for r in all_rows if r.get("status") != "n_a"]
+    not_applicable = [r for r in all_rows if r.get("status") == "n_a"]
     product = report.get("product") if isinstance(report.get("product"), dict) else {}
     kinds = ", ".join(as_text(k) for k in as_list(product.get("kinds")))
     urls = " ".join(as_text(u) for u in as_list(product.get("urls")))
@@ -543,6 +579,16 @@ def render(report, requirements, base, lang):
     out.append("")
     if base:
         out.extend(["%s: %s" % (text["base"], base), ""])
+
+    out.extend(["## " + text["do_first"], ""])
+    first = priority_rows(rows, requirements)
+    for number, r in enumerate(first, 1):
+        norm = as_text(r.get("norm")).strip()
+        out.append("%d. %s — %s%s" % (number, row_title(r), label(text["level"], r.get("level")) or "—",
+                                      "; " + norm if norm else ""))
+    if not first:
+        out.append(text["none"])
+    out.append("")
 
     out.extend(["## " + text["summary"], ""])
     head = [text["direction"]] + [text["buckets"][b] for b in buckets]
@@ -568,10 +614,7 @@ def render(report, requirements, base, lang):
             out.extend(["### " + direction_title(letter, lang, text), ""])
             body = []
             for r in group:
-                title = as_text(r.get("title")) or "—"
-                if isinstance(r.get("req"), str) and r["req"]:
-                    title += " (`%s`)" % r["req"]
-                line = [title, label(text["status"], r.get("status")), label(text["level"], r.get("level")),
+                line = [row_title(r), label(text["status"], r.get("status")), label(text["level"], r.get("level")),
                         r.get("norm"), label(text["confidence"], r.get("confidence")),
                         label(text["source"], r.get("source")), evidence_text(r)]
                 if bucket == "roadmap":
@@ -595,6 +638,13 @@ def render(report, requirements, base, lang):
     out.extend(["", "## " + text["not_checked"], ""])
     unchecked = [as_text(item) for item in as_list(report.get("not_checked"))]
     out.extend(["- " + item for item in unchecked] if unchecked else [text["none"]])
+    if not_applicable:
+        out.extend(["", "## " + text["not_applicable"], "",
+                    "<details><summary>%s</summary>" % (text["n_a_summary"] % len(not_applicable)), ""])
+        for r in not_applicable:
+            evidence = evidence_text(r)
+            out.append("- %s%s" % (row_title(r), ": " + evidence if evidence else ""))
+        out.extend(["", "</details>"])
     out.extend(["", text["disclaimer"], ""])
     return "\n".join(out)
 
