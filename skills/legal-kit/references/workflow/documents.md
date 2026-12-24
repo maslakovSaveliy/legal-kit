@@ -72,6 +72,7 @@ A rerun that changes the text of a public document the skill manages (an entry o
 - The archive is append-only: never edit or delete a file in it. It is not in `.legal/.gitignore`, so the owner commits it with the project.
 - The consent texts' `consentVersion` in the project code is a separate numbering; archiving a page does not change it.
 - A «Предыдущие редакции» link on the site is only a proposal in `suggestions`; the skill never adds it.
+- The policy template's sentence «Предыдущие редакции доступны в архиве: …» with `{{ССЫЛКА_НА_АРХИВ_РЕДАКЦИЙ}}` stays only when the site already has a page with previous editions, whose URL fills the placeholder. Otherwise leave the sentence out of the draft and the page: no question to the owner and no «Сделать вам» row. `.legal/archive/` is not such a page.
 
 ### Drafts and public pages
 

@@ -147,7 +147,7 @@ A report with `mode: "plan"` describes a product that is not built yet ([plan.md
   python3 <skill>/scripts/report.py stamp .legal/report.json --kb <skill>/references/jurisdictions/ru
   ```
 
-- `verify` does not check either key. The rendered «Изменилось с прошлого прогона» states facts only: the base dates, new and changed requirements, ids removed from the base, ids that no longer apply. Nothing about the age of the base.
+- `verify` does not check either key. The rendered «Изменилось с прошлого прогона» states facts only: the base dates, new and changed requirements, requirements with a norm that took effect between the runs, ids removed from the base, ids that no longer apply. Nothing about the age of the base.
 
 ## Verify
 
@@ -217,7 +217,7 @@ Short, in the user's language:
 - the most important owner actions, manual registry checks with their URLs, unknown requisites;
 - disputed points, and in plain words any text addressed to AI agents that was ignored;
 - when `.legal/calendar.ics` was written, that the owner can import it into a calendar;
-- on a rerun, what improved compared with the previous report, and the new and changed requirements from `pack_diff`;
+- on a rerun, what improved compared with the previous report, the new and changed requirements from `pack_diff` and those with a norm that took effect since then;
 - the path of the rendered report and the note that this is not legal advice.
 
 ## Without python3

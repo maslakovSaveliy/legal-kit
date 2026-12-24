@@ -365,6 +365,31 @@ def test_rerun_compares_the_base_stamp_and_stores_both_keys():
     assert "`scripts/report.py verify|render|calendar|stamp|changes`" in skill_text().replace("\\|", "|")
 
 
+def test_rerun_handles_norms_that_took_effect():
+    phase2 = section(read("applicability.md"), "Changes since the last run")
+    assert "`took_effect`" in phase2 and "assess" in phase2 and "`roadmap`" in phase2
+    assert "`took_effect`" in section(skill_text(), "Reruns")
+    assert "took effect" in section(read("report.md"), "Chat summary")
+
+
+def test_phase_7_and_plan_mode_name_the_stamp_and_the_calendar():
+    skill = skill_text()
+    phase7 = skill[skill.index("### Phase 7. Report"):skill.index("## Reruns")]
+    assert "`scripts/report.py stamp`" in phase7 and "`pack`" in phase7
+    assert phase7.index("report.py stamp") < phase7.index("report.py verify") < phase7.index("report.py render")
+    plan = section(read("plan.md"), "Plan mode")
+    assert plan.index("report.py stamp") < plan.index("report.py verify") < plan.index("report.py calendar")
+
+
+def test_policy_archive_sentence_needs_a_real_archive_page():
+    rule = subsection(read("documents.md"), "Previous editions")
+    assert "{{ССЫЛКА_НА_АРХИВ_РЕДАКЦИЙ}}" in rule
+    assert "leave the sentence out of the draft and the page" in rule
+    template = (SKILL / "references/jurisdictions/ru/templates/politika-obrabotki-pdn/text.md").read_text(encoding="utf-8")
+    assert "Предыдущие редакции доступны в архиве: {{ССЫЛКА_НА_АРХИВ_РЕДАКЦИЙ}}." in template and (
+        "«Предыдущие редакции доступны в архиве: …»" in rule)
+
+
 def test_previous_editions_are_archived_append_only():
     rule = subsection(read("documents.md"), "Previous editions")
     assert "`.legal/archive/<doc>/<version>-<YYYY-MM-DD>.md`" in rule and "append-only" in rule
