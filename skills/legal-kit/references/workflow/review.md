@@ -23,8 +23,8 @@ What a change does to the legal side of the project: a form without consent, a n
    python3 <skill>/scripts/select.py --features <union> [--answers .legal/answers.json] | python3 <skill>/scripts/rules.py --select - --only-features <features_to_check> --json --lang <ru|en>
    ```
 
-   `--answers` when the file exists. A finding about owner details or a legal page has no feature of its own: take its label from the same command without `--only-features`, from the rule whose `reqs` name the requirement; no such rule: the title and `source_kind` of its card (`kb.py card <id>`).
-3. Read the changed places, not only the JSON: `git diff <base commit> -- <files>`, and new untracked files themselves. Look for removed or broken links to the policy and the offer, changed checkbox labels, a notice next to the submit button, a counter outside the consent loader.
+   `--answers` when the file exists. A lost requisite or legal page has no feature of its own, and a rule about the page as a whole would label it too strongly. Take the label from the element that names exactly what was lost in `references/jurisdictions/ru/elements.json`: `method` `norm` is «норма», `practice` is «практика», anything else is «трактовка». For requisites see [Requisites](#requisites); a published policy is element А1 of `politika-obrabotki-pdn`, a link to it at a form is А4 of `soglasie-na-obrabotku-pdn`, a published offer for goods is А1 of `publichnaya-oferta-tovary`.
+3. Read the changed places, not only the JSON: `git diff <base commit> -- <files>`, and new untracked files themselves. Look for a removed owner name, address or e-mail (the script does not see them), removed or broken links to the policy and the offer, changed checkbox labels, a notice next to the submit button, a counter outside the consent loader.
 4. With `--head`, `scan_repo.py .` still reads the working tree, not the reviewed commit. Its features only widen the union; every finding is checked in the commit: `git diff <base commit> <head commit> -- <files>` and `git show <head commit>:./<file>`. Never cite a line of the working tree for it.
 
 ## What becomes a finding
@@ -36,7 +36,8 @@ What a change does to the legal side of the project: a form without consent, a n
 | `prechecked` true in `forms_added` or `after` | the consent box is ticked in advance | `ru:soglasie-na-obrabotku-pdn` |
 | `features_to_check` with `analytics.*` or `ads.pixels*` | a counter or pixel starts outside the consent loader | `ru:soglasie-na-analitiku-i-cookies` |
 | any other id of `features_to_check` | the changed code breaks a rule `rules.py` printed for it | `reqs` of that rule |
-| `requisites_removed` | the INN or OGRN is gone from the page | `ru:svedeniya-o-vladelce-sayta` |
+| `requisites_removed` | the INN or OGRN is gone from the page: a fact to report, not always a breach | by [Requisites](#requisites) |
+| only in the diff: the owner's name, address or e-mail removed | the site no longer says who owns it or how to write to them | by [Requisites](#requisites) |
 | `legal_pages_removed`, or a link to the page gone | the policy, the offer or the requisites cannot be opened | `ru:politika-obrabotki-pdn`, `ru:publichnaya-oferta-i-podtverzhdenie-zakaza` or `ru:svedeniya-o-vladelce-sayta`, by the kind of page |
 | `managed_changed`, `by_skill` false | a file the skill keeps was changed or deleted by hand: run legal-kit again so that it takes the change into account | that of the page or element |
 
@@ -50,12 +51,24 @@ Check before calling it a finding:
 - `managed_changed` with `by_skill: true` is the skill's own edit. Not a finding. Entries of kind `rules` or `agent-link` are not legal pages: mention a hand edit of them in one line, without a requirement.
 - A form can rest on a contract instead of consent: with a notice and a policy link at the button it is in order.
 
+## Requisites
+
+What a lost requisite means depends on which one it is, whose site it is and what is sold there. The elements are those of the template `svedeniya-o-prodavce-i-vladelce-sayta`. A requisite still shown on another public page of the site is not lost: say where it still is.
+
+| Lost | What to say | Label |
+|---|---|---|
+| the owner's name, address or e-mail | the norm about owner details names them (element А1, `ru:svedeniya-o-vladelce-sayta`); `scan_diff.py` does not see this loss. What counts as the name and the address of a sole trader or a self-employed owner the law leaves open (Г6) | «норма» |
+| OGRN or OGRNIP | only when goods are sold at a distance does a norm name it (Б1 for a company, Б2 for a sole trader, `ru:svedeniya-o-prodavce-pri-distancionnoy-prodazhe`) | «норма» for such a seller; «практика» for services and digital content (Б10); on a site that sells nothing, as for the INN |
+| INN | it is gone; the norm about owner details does not name it, so ask to check whether this was meant. What a self-employed owner publishes is that owner's decision; showing the INN there is practice (Г4, `ru:zozpp-i-samozanyatye`) | never «норма»: a remark without a requirement, or «практика» for a self-employed owner |
+
+The text of an advertisement has its own list of details (В1, `ru:svedeniya-o-prodavce-v-reklame`); it does not apply to a footer or a requisites page. When the code does not show what is sold or who the owner is, say which case would make the loss a breach.
+
 ## Answer in the chat
 
 In the user's language:
 
 1. What was compared: the base ref with its commit, and the working tree or the head ref.
-2. The findings, highest risk first. Each: file:line, what is wrong, the rule, `label_text` as the script printed it (never «обязательно» or a stronger word), the requirement id, what to do.
+2. The findings, highest risk first. Each: file:line, what is wrong, the rule, `label_text` as the script printed it or the label of the element (never «обязательно» or a stronger word), the requirement id where there is one, what to do.
 3. No findings: say so directly and list what was looked at (forms, counters, legal pages and links, requisites, managed files).
 4. `warnings` of the script and what could not be seen, then «Это не юридическая консультация».
 
@@ -77,6 +90,6 @@ Known limits of the scan, the reason for step 3:
 ## Without python3
 
 1. The base: `git merge-base <main branch> HEAD`; the files: `git diff --name-status <base commit>` and `git ls-files --others --exclude-standard`.
-2. `git diff -U0 <base commit>` over the markup and code files. In the added lines look for `<form`, `type="checkbox"`, `checked`, `ym(`, `gtag(`, `mc.yandex.ru`, payment and login widgets; in the removed lines for a consent checkbox, links to the policy and the offer, `ИНН`, `ОГРН`, `inn`, `ogrn`.
+2. `git diff -U0 <base commit>` over the markup and code files. In the added lines look for `<form`, `type="checkbox"`, `checked`, `ym(`, `gtag(`, `mc.yandex.ru`, payment and login widgets; in the removed lines for a consent checkbox, links to the policy and the offer, `ИНН`, `ОГРН`, `inn`, `ogrn`, and the owner's name, address and e-mail.
 3. Compare the deleted files with the legal pages and with the paths of `.legal/state.json`.
 4. Take the rules from `references/rules/` whose features fit what was added; the label is the weakest of the rule's `basis` and what its requirement records allow ([plan.md](plan.md#without-python3)). The table, the checks, the answer and the limits above are the same.

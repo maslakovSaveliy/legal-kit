@@ -470,8 +470,8 @@ def test_checks_name_only_requirements_of_the_pack(name):
 GUARD_PINS = ("only when the owner asked or accepted", "never edits the project's CI files", "`route`",
               "`decisions.accepted_suggestions`", "- run: python3 .legal/guard.py", "`git check-ignore",
               "commit `.legal/state.json` and `.legal/guard.py`")
-ROUTE_PINS = ("An entry written by an older version has no `route`", "without rewriting the page",
-              "An entry whose file is gone")
+ROUTE_PINS = ("an entry written by an older version has no `route`", "without rewriting the page",
+              "an entry whose file is gone")
 
 
 def test_guard_is_installed_only_with_consent():
@@ -496,3 +496,42 @@ def test_web_stack_guides_record_the_route_of_a_page(name):
     text = (SKILL / "references" / "stacks" / (name + ".md")).read_text(encoding="utf-8")
     line = next(line for line in text.splitlines() if "`managed[]`" in line)
     assert "`route` on the files of a legal page" in line
+
+
+# What the norm about owner details names, and what it does not (review of 0.5.0).
+
+LOST_REQUISITE_PINS = ("| INN |", "never «норма»", "does not name it", "| OGRN or OGRNIP |", "only when goods are sold at a distance",
+                       "| the owner's name, address or e-mail |", "`scan_diff.py` does not see", "that owner's decision",
+                       "it does not apply to a footer")
+
+
+def test_review_does_not_call_a_lost_inn_a_breach():
+    text = read("review.md")
+    assert pins(section(text, "Requisites"), LOST_REQUISITE_PINS) == []
+    row = next(line for line in section(text, "What becomes a finding").splitlines() if line.startswith("| `requisites_removed`"))
+    assert "`ru:" not in row and "[Requisites](#requisites)" in row
+    assert "removed owner name, address or e-mail" in section(text, "Steps")
+    assert "owner's name, address and e-mail" in section(text, "Without python3")
+
+
+def test_quick_check_asks_for_the_details_the_norm_names():
+    steps = section(read("quick.md"), "Steps")
+    assert "not an INN or an OGRN" in steps and "only when goods are sold at a distance" in steps
+
+
+def test_requisite_elements_still_say_what_the_checks_rest_on():
+    import json
+    data = json.loads((RU / "elements.json").read_text(encoding="utf-8"))
+    owner = {e["id"]: e for e in data if e["template"] == "svedeniya-o-prodavce-i-vladelce-sayta"}
+    assert owner["А1"]["method"] == "norm" and "электронной почты" in owner["А1"]["text"]
+    assert "ИНН" not in owner["А1"]["text"] and "ОГРН" not in owner["А1"]["text"]
+    for element in ("Б1", "Б2"):
+        assert owner[element]["method"] == "norm" and "ОГРН" in owner[element]["text"] and "товары" in owner[element]["text"]
+        assert "ИНН" not in owner[element]["text"]
+    assert owner["Б10"]["method"] == "practice" and owner["Г4"]["method"] == "practice"
+
+
+def test_rerun_list_items_start_the_same_way():
+    items = [line for line in section(read("ui-integration.md"), "Reruns and state.json").splitlines()
+             if line.startswith("- ")]
+    assert items and all(line[2].islower() for line in items), [line[:40] for line in items if not line[2].islower()]

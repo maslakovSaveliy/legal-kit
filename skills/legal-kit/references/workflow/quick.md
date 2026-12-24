@@ -29,6 +29,8 @@ A look at one site in a minute: up to five points in the chat about what stands 
    - «нет»: the page should show it and does not;
    - «не видно без браузера»: it depends on scripts. A counter found in the HTML is embedded; whether it waits for consent is not visible this way.
 
+   Owner details: the norm names the owner's name, address and e-mail, anywhere on the site, not an INN or an OGRN and not the footer as the place. A missing OGRN or OGRNIP is a point only when goods are sold at a distance.
+
    Drop a rule that has nothing to apply to, for example a consent rule when the form asks for no personal data. Do not fill the freed place.
 
 ## Answer in the chat

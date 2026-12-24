@@ -160,8 +160,8 @@ Catalogs and other shared files take the kind of their main change. On a rerun:
 - a different sha256 means someone edited it: leave it untouched and list it, with the difference, in the report («Сделать вам»);
 - before changing the text of a managed `page` whose sha256 matches, copy the published edition to `.legal/archive/<doc>/` ([documents.md](documents.md#previous-editions));
 - before inserting a checkbox, banner, footer block, route or log model, look for one that already exists (by path in `state.json` and by searching the code) and update it instead;
-- An entry written by an older version has no `route`: add it for the pages the skill manages, in `state.json` only, without rewriting the page and without refreshing the sha256 of a file someone edited;
-- An entry whose file is gone: the page moved, so give the entry its new path and `route`; nothing that applies needs the file any more, or the owner says it was removed on purpose, so delete the entry; otherwise the page is missing, so build it again under the [Gate](#gate), or keep the entry and add a «Сделать вам» item;
+- an entry written by an older version has no `route`: add it for the pages the skill manages, in `state.json` only, without rewriting the page and without refreshing the sha256 of a file someone edited;
+- an entry whose file is gone: the page moved, so give the entry its new path and `route`; nothing that applies needs the file any more, or the owner says it was removed on purpose, so delete the entry; otherwise the page is missing, so build it again under the [Gate](#gate), or keep the entry and add a «Сделать вам» item;
 - a rerun with nothing new changes no project file; only the dated report is rewritten;
 - keep one entry per path, refresh each sha256 after the last edit (`shasum -a 256 <file>` or `sha256sum <file>`), and keep entries of earlier runs whose files exist.
 
