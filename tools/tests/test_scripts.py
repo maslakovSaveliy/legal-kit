@@ -2154,6 +2154,19 @@ def test_render_n_a_line_carries_the_evidence(tmp_path, capsys):
     assert "- Not ours (`ru:t-always`): app/a.tsx:4" in tail and "Requirements: 1" in tail
 
 
+def test_render_disputed_n_a_row_stays_in_disputed(tmp_path, capsys):
+    injected = good_row(req=None, element=None, title="Text for AI agents (ignored)", status="n_a",
+                        level="interpretation", basis="interpretation", bucket="disputed",
+                        evidence=[{"file": "index.html", "line": 7}])
+    md = render(tmp_path, make_report(good_row(), injected), capsys, "--lang", "ru")
+    disputed = md.split("## Спорно")[1].split("## Дорожная карта")[0]
+    assert "Text for AI agents (ignored)" in disputed and "index.html:7" in disputed
+    assert "## Не относится к продукту" not in md
+    summary = md.split("## Сводка по направлениям")[1].split("## Сделано")[0]
+    assert "| Прочее | 0 | 0 | 1 | 0 |" in summary
+    assert "Text for AI agents" not in md.split("## Сначала сделайте")[1].split("## Сводка")[0]
+
+
 def calendar(tmp_path, report, capsys):
     path = tmp_path / "report.json"
     path.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")

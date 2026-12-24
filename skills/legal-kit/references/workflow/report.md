@@ -193,7 +193,7 @@ python3 <skill>/scripts/report.py render .legal/report.json --kb <skill>/referen
 The rendering has the product, mode and date, one plain line with the base date from `BASE.md`, «Сначала сделайте», a summary by direction, the four buckets (and «План» in mode `plan`), «Реестры», «Что можно улучшить или добавить» (from `suggestions`), «План и факт» (from `plan_diff`), «Изменилось с прошлого прогона» (from `pack_diff`), «Запрос документов» (from `owner_checklist`), «Что не проверялось», «Не относится к продукту» and the disclaimer.
 
 - «Сначала сделайте»: up to five rows, numbered, each with its title, id, level and norm. A row qualifies when its status is `missing` or `partial` or its bucket is `owner`; never a `roadmap` or `disputed` row, never an `n_a` row. Order: level (`mandatory`, `conditional`, `recommended`, `interpretation`), then status (`missing` before `partial` before the rest), then direction letter, then the order of the report. With none, «Нет.».
-- «Не относится к продукту»: the `n_a` rows, folded in one `<details>` block with their count, each with its title, id and evidence. They are not counted in the summary and do not appear in the bucket tables.
+- «Не относится к продукту»: the `n_a` rows, folded in one `<details>` block with their count, each with its title, id and evidence. They are not counted in the summary and do not appear in the bucket tables. An `n_a` row in bucket `disputed` (text addressed to AI agents) is not folded: it stays in «Спорно» and is counted there.
 
 `render --plan > .legal/plan.md` renders the development checklist instead ([plan.md](plan.md#planmd)). Add nothing about the age of the base and do not edit the rendered file. A rerun on the same day overwrites it.
 
@@ -231,14 +231,14 @@ Short, in the user's language:
   - rows of `present`, `missing`, `partial` have evidence;
   - `official_runtime` and `platform` rows have URLs, and `official_runtime` URLs and `official` sources are on the allowlist ([research-rules.md](research-rules.md#official-sources));
   - each `effective_from` is one of the requirement's dates, no row outside `roadmap` has a future date, and no row with a `null` date belongs to a requirement with a future date unless it is in `roadmap` (`n_a` rows aside: they stay in `done`).
-- Render by hand into `.legal/report-YYYY-MM-DD.md` with the same sections: title with the product name; product, mode, date; «База требований: <date from BASE.md>»; «Сначала сделайте»: up to five rows, numbered «N. <title> (`<id>`) — <level>; <norm>», chosen and ordered as in [Render](#render) (`missing`, `partial` or bucket `owner`; no `roadmap`, `disputed` or `n_a` row; by level, then status, then direction); summary by direction, where `n_a` rows are not counted in the summary; «Сделано», «Сделать вам», «Спорно», «Дорожная карта» as tables, one line per row, grouped by direction (`### <letter> <name>` from the requirement's `dir`):
+- Render by hand into `.legal/report-YYYY-MM-DD.md` with the same sections: title with the product name; product, mode, date; «База требований: <date from BASE.md>»; «Сначала сделайте»: up to five rows, numbered «N. <title> (`<id>`) — <level>; <norm>», chosen and ordered as in [Render](#render) (`missing`, `partial` or bucket `owner`; no `roadmap`, `disputed` or `n_a` row; by level, then status, then direction); summary by direction, where `n_a` rows are not counted in the summary (except those in bucket `disputed`); «Сделано», «Сделать вам», «Спорно», «Дорожная карта» as tables, one line per row, grouped by direction (`### <letter> <name>` from the requirement's `dir`):
 
   ```
   | Требование | Статус | Уровень | Норма | Уверенность | Источник | Доказательства |
   |---|---|---|---|---|---|---|
   ```
 
-  English reports use Requirement, Status, Level, Norm, Confidence, Source, Evidence; «Дорожная карта» adds «С даты» (From); the tables leave out `n_a` rows; «Реестры»; «Запрос документов»; «Что не проверялось»; «Не относится к продукту»: the `n_a` rows inside `<details><summary>Требований: N</summary>` … `</details>`, one line «- <title> (`<id>`): <evidence>» each; «Не юридическая консультация.»
+  English reports use Requirement, Status, Level, Norm, Confidence, Source, Evidence; «Дорожная карта» adds «С даты» (From); the tables leave out `n_a` rows, except those in bucket `disputed`, which stay in «Спорно»; «Реестры»; «Запрос документов»; «Что не проверялось»; «Не относится к продукту»: the other `n_a` rows inside `<details><summary>Требований: N</summary>` … `</details>`, one line «- <title> (`<id>`): <evidence>» each; «Не юридическая консультация.»
 - Base stamp: without python3 there is no stamp and no comparison; leave `pack` and `pack_diff` out of the report.
 - Calendar by hand: only when the roadmap has rows, write `.legal/calendar.ics` with one all-day event per roadmap row (requirement and date; a `null` date takes the requirement's own dates after `generated`), lines ending in CRLF, `,` `;` `\` and line breaks in text escaped with a backslash; with no roadmap rows delete the file:
 

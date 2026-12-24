@@ -580,11 +580,16 @@ def row_title(row):
     return title
 
 
+def is_folded(row):
+    """An n_a row goes to «Не относится к продукту», except a disputed one (text addressed to AI agents)."""
+    return row.get("status") == "n_a" and row.get("bucket") != "disputed"
+
+
 def render(report, requirements, base, lang):
     text = TEXT[lang]
     all_rows = [r for r in report["rows"] if isinstance(r, dict)]
-    rows = [r for r in all_rows if r.get("status") != "n_a"]
-    not_applicable = [r for r in all_rows if r.get("status") == "n_a"]
+    rows = [r for r in all_rows if not is_folded(r)]
+    not_applicable = [r for r in all_rows if is_folded(r)]
     product = report.get("product") if isinstance(report.get("product"), dict) else {}
     kinds = ", ".join(as_text(k) for k in as_list(product.get("kinds")))
     urls = " ".join(as_text(u) for u in as_list(product.get("urls")))
