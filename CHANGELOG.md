@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-25
+
 Fixes after a live run of 0.4.0 and a rerun of the same project.
 
 ### Scripts
