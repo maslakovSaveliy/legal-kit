@@ -2319,7 +2319,49 @@ def test_changes_categories(tmp_path, capsys):
     assert code == 0
     assert json.loads(out) == {"base_from": "2026-09-01", "base_to": "2026-10-16", "new": ["ru:t-b2c"],
                                "changed": ["ru:t-analytics"], "removed_from_base": ["ru:gone"],
-                               "no_longer_selected": ["ru:t-bylaw"]}
+                               "no_longer_selected": ["ru:t-bylaw"], "took_effect": []}
+
+
+def test_changes_skips_requirements_the_previous_run_already_ruled_out(tmp_path, capsys):
+    ids = ("ru:t-always", "ru:t-bylaw", "ru:t-b2c")
+    old = make_report(good_row(), good_row(req="ru:t-bylaw", status="n_a", evidence=[]),
+                      good_row(req="ru:t-b2c", status="n_a", evidence=[]),
+                      good_row(req="ru:t-b2c", status="partial", bucket="disputed"),
+                      pack={"base_date": "2026-10-16", "hashes": {i: fixture_hash(i) for i in ids}})
+    code, out = changes(tmp_path, capsys, old, {"applicable": [{"id": "ru:t-always"}]})
+    assert code == 0
+    assert json.loads(out)["no_longer_selected"] == ["ru:t-b2c"]  # it had a row that applied
+
+
+def dated_changes(tmp_path, capsys, before, after, *rows):
+    ids = ("ru:t-always", "ru:t-future", "ru:t-mixed")
+    old = make_report(*(rows or [good_row(req=i) for i in ids]), generated=before,
+                      pack={"base_date": "2026-10-16", "hashes": {i: fixture_hash(i) for i in ids}})
+    select = {"inputs": {"today": after}, "applicable": [{"id": i} for i in ids + ("ru:t-future-dates",)]}
+    code, out = changes(tmp_path, capsys, old, select)
+    assert code == 0
+    return json.loads(out)
+
+
+@pytest.mark.parametrize("before, after, expected", [
+    ("2026-12-24", "2027-02-28", []),
+    ("2026-12-24", "2027-03-01", ["ru:t-future"]),                 # the day it takes effect counts
+    ("2027-03-01", "2027-03-02", []),                              # the previous run already saw it in force
+    ("2026-12-24", "2027-09-01", ["ru:t-future", "ru:t-mixed"]),   # the later part of a mixed requirement
+    ("not a date", "2027-09-01", []),
+])
+def test_changes_lists_norms_that_took_effect_between_the_runs(tmp_path, capsys, before, after, expected):
+    out = dated_changes(tmp_path, capsys, before, after)
+    assert out["took_effect"] == expected
+    assert out["new"] == ["ru:t-future-dates"]  # a new requirement is listed once, as new
+    assert out["changed"] == [] and out["no_longer_selected"] == []
+
+
+def test_changes_took_effect_covers_a_selected_requirement_rated_n_a(tmp_path, capsys):
+    # its future part may sit in a roadmap row without an id, so silence would lose the date
+    rows = [good_row(), good_row(req="ru:t-future", status="n_a", evidence=[]), good_row(req="ru:t-mixed")]
+    out = dated_changes(tmp_path, capsys, "2026-12-24", "2027-09-01", *rows)
+    assert out["took_effect"] == ["ru:t-future", "ru:t-mixed"]
 
 
 def test_changes_no_baseline(tmp_path, capsys):
@@ -2341,7 +2383,7 @@ def test_changes_bad_select_exits_2(tmp_path, capsys):
 
 def test_render_pack_diff_section(tmp_path, capsys):
     diff = {"base_from": "2026-09-01", "base_to": "2026-10-16", "new": ["ru:t-b2c"], "changed": [],
-            "removed_from_base": ["ru:gone"], "no_longer_selected": []}
+            "removed_from_base": ["ru:gone"], "no_longer_selected": [], "took_effect": ["ru:t-future"]}
     report = make_report(good_row(), pack_diff=diff, owner_checklist=["Contract"],
                          plan_diff={"planned_not_found": [], "found_not_planned": []})
     ru = render(tmp_path, report, capsys, "--lang", "ru")
@@ -2350,8 +2392,10 @@ def test_render_pack_diff_section(tmp_path, capsys):
     assert "- База: 2026-09-01 → 2026-10-16" in block and "- Новые требования: `ru:t-b2c`" in block
     assert "- Изменились по существу: —" in block and "- Убраны из базы: `ru:gone`" in block
     assert "- Больше не относятся к продукту: —" in block
+    assert "- Вступили в силу полностью или частично: `ru:t-future`" in block
     en = render(tmp_path, report, capsys, "--lang", "en")
     assert "## Changed since the last run" in en and "- New requirements: `ru:t-b2c`" in en
+    assert "- Took effect in full or in part: `ru:t-future`" in en
     report["pack_diff"] = {"no_baseline": True}
     ru = render(tmp_path, report, capsys, "--lang", "ru")
     block = ru.split("## Изменилось с прошлого прогона")[1].split("\n## ")[0]

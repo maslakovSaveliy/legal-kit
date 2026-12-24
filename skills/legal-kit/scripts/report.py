@@ -29,8 +29,10 @@ calendar prints an iCalendar file (RFC 5545) with one all-day event per roadmap 
 effective_from, or with a null one the requirement's dates after "generated"; nothing when there is no event.
 stamp prints {"base_date", "hashes": {req: hash}} for the rows' requirements (stored as the report's "pack");
 changes compares the "pack" of the previous report with the pack and select.json and prints
-{"base_from", "base_to", "new", "changed", "removed_from_base", "no_longer_selected"}, or {"no_baseline": true}
-when the previous report has no stamp (stored as the new report's "pack_diff").
+{"base_from", "base_to", "new", "changed", "removed_from_base", "no_longer_selected", "took_effect"}, or
+{"no_baseline": true} when the previous report has no stamp (stored as the new report's "pack_diff");
+"took_effect" lists requirements with a date after the previous report's "generated" and not after select.json's
+"inputs.today".
 
 Reads the jurisdiction pack (requirements/*.jsonl, elements.json, BASE.md). Exit codes: 0 ok, 1 verify
 found issues, 2 bad input.
@@ -430,7 +432,8 @@ TEXT = {
         "changed_title": "Изменилось с прошлого прогона",
         "no_baseline": "Сравнивать не с чем: в прошлом отчёте нет отметки базы.",
         "pack_labels": {"base": "База", "new": "Новые требования", "changed": "Изменились по существу",
-                        "removed_from_base": "Убраны из базы", "no_longer_selected": "Больше не относятся к продукту"},
+                        "removed_from_base": "Убраны из базы", "no_longer_selected": "Больше не относятся к продукту",
+                        "took_effect": "Вступили в силу полностью или частично"},
         "do_first": "Сначала сделайте", "not_applicable": "Не относится к продукту", "n_a_summary": "Требований: %d",
         "disclaimer": "Не юридическая консультация.",
         "buckets": {"done": "Сделано", "owner": "Сделать вам", "disputed": "Спорно", "roadmap": "Дорожная карта", "plan": "План"},
@@ -466,7 +469,8 @@ TEXT = {
         "changed_title": "Changed since the last run",
         "no_baseline": "Nothing to compare: the previous report has no base stamp.",
         "pack_labels": {"base": "Base", "new": "New requirements", "changed": "Changed in substance",
-                        "removed_from_base": "Removed from the base", "no_longer_selected": "No longer apply to the product"},
+                        "removed_from_base": "Removed from the base", "no_longer_selected": "No longer apply to the product",
+                        "took_effect": "Took effect in full or in part"},
         "do_first": "Do first", "not_applicable": "Not applicable to the product", "n_a_summary": "Requirements: %d",
         "disclaimer": "Not legal advice.",
         "buckets": {"done": "Done", "owner": "To do (owner)", "disputed": "Disputed", "roadmap": "Roadmap", "plan": "Plan"},
@@ -853,7 +857,7 @@ def cmd_calendar(args):
 # stamp and changes
 # --------------------------------------------------------------------------
 
-PACK_DIFF_KEYS = ("new", "changed", "removed_from_base", "no_longer_selected")
+PACK_DIFF_KEYS = ("new", "changed", "took_effect", "removed_from_base", "no_longer_selected")
 
 
 def stamp(report, requirements, base):
@@ -866,14 +870,26 @@ def stamp(report, requirements, base):
     return {"base_date": base, "hashes": dict(sorted(hashes.items()))}
 
 
-def pack_changes(old, requirements, base, applicable):
-    """What changed between the previous report's pack stamp and the current pack and selection."""
+def ruled_out(report):
+    """Requirement ids whose every row in the report is n_a: that run already found they do not apply."""
+    statuses = {}
+    for row in as_list(report.get("rows")):
+        if isinstance(row, dict) and isinstance(row.get("req"), str):
+            statuses.setdefault(row["req"], []).append(row.get("status"))
+    return {req for req, found in statuses.items() if all(status == "n_a" for status in found)}
+
+
+def pack_changes(old, requirements, base, applicable, today):
+    """What changed between the previous report (its pack stamp, rows and date) and the current pack, selection
+    and run date. A requirement the previous run already ruled out is not "no longer selected"."""
     pack = old.get("pack")
     hashes = pack.get("hashes") if isinstance(pack, dict) else None
     if not isinstance(hashes, dict):
         return {"no_baseline": True}
     current = {item["id"] for item in applicable if isinstance(item, dict) and isinstance(item.get("id"), str)}
     in_pack = [req for req in hashes if req in requirements]
+    ruled_out_before = ruled_out(old)
+    before = _kb.parse_date(old.get("generated"))
     return {
         "base_from": pack.get("base_date"),
         "base_to": base,
@@ -881,7 +897,9 @@ def pack_changes(old, requirements, base, applicable):
         "changed": sorted(req for req in in_pack if req in current
                           and hashes[req] != _kb.requirement_hash(requirements[req])),
         "removed_from_base": sorted(req for req in hashes if req not in requirements),
-        "no_longer_selected": sorted(req for req in in_pack if req not in current),
+        "no_longer_selected": sorted(req for req in in_pack if req not in current and req not in ruled_out_before),
+        "took_effect": sorted(req for req in in_pack if req in current and before is not None and any(
+            before < day <= today for day in _kb.requirement_dates(requirements[req]))),
     }
 
 
@@ -899,7 +917,9 @@ def cmd_changes(args):
     applicable = data.get("applicable") if isinstance(data, dict) else None
     if not isinstance(applicable, list):
         raise _kb.KbError("%s: no applicable list (select.py output expected)" % args.select)
-    _kb.emit(pack_changes(old, _kb.load_requirements(args.kb), _kb.base_date(args.kb), applicable))
+    inputs = data.get("inputs") if isinstance(data.get("inputs"), dict) else {}
+    today = _kb.parse_date(inputs.get("today")) or date.today()
+    _kb.emit(pack_changes(old, _kb.load_requirements(args.kb), _kb.base_date(args.kb), applicable, today))
     return 0
 
 
