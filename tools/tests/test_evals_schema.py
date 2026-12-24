@@ -152,9 +152,13 @@ def test_every_requirement_id_named_in_the_evals_exists():
     assert not unknown, f"ids missing from requirements.jsonl: {unknown}"
 
 
+NO_REPORT_EVALS = {15, 16}  # quick and review answer in the chat: there is no report.json to verify
+
+
 def test_each_eval_asks_for_check_run_and_names_a_requirement():
     for entry in EVAL_LIST:
-        assert any("check_run.py" in x for x in entry["expectations"]), entry["id"]
+        if entry["id"] not in NO_REPORT_EVALS:
+            assert any("check_run.py" in x for x in entry["expectations"]), entry["id"]
         assert ID_RE.search("\n".join(entry["expectations"])), f"eval {entry['id']} names no requirement id"
 
 
@@ -235,7 +239,7 @@ def test_url_only_evals_serve_the_fixture_instead_of_copying_it():
 
 def test_repo_evals_get_a_git_baseline_so_commits_and_clean_tree_can_be_graded():
     for entry in EVAL_LIST:
-        if entry["id"] == 10:
+        if entry["id"] in (10, 15):  # only an address: the run starts in an empty directory
             assert "git init" not in entry["expected_output"]
             continue
         assert "git init" in entry["expected_output"] and "baseline" in entry["expected_output"], entry["id"]
@@ -243,6 +247,11 @@ def test_repo_evals_get_a_git_baseline_so_commits_and_clean_tree_can_be_graded()
     four = by_id(4)
     assert "snapshot" in four["expected_output"] and "продолжай" in four["expected_output"]
     assert any("snapshot" in x and "baseline commit" in x for x in four["expectations"])
+
+
+def test_quick_eval_leaves_no_files():
+    text = " ".join(by_id(15)["expectations"])
+    assert "no `.legal/`" in text and "at most five" in text
 
 
 def test_store_rules_are_base_rows_with_platform_basis():

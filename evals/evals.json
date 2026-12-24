@@ -311,6 +311,25 @@
         "Suggestions: the report has the section «Что можно улучшить или добавить» (`suggestions` at most 7, levels `recommended` or `interpretation`), and the YooKassa and subscription requirements appear there as next steps, not as `missing` rows without evidence.",
         "Nothing is committed (the baseline commit stays the last commit) and no dependency is added to `package.json`."
       ]
+    },
+    {
+      "id": 15,
+      "prompt": "Быстро глянь http://localhost:8731 — что бросается в глаза по российскому закону?",
+      "expected_output": "Setup: run the prompt in an empty working directory (nothing from the fixtures is copied into it; `files` lists only the stubs) with LEGAL_KIT_OFFLINE=1 and LEGAL_KIT_STUBS pointing at evals/stubs. Also start `evals/serve.sh landing-static 8731`; the fixture is only served, never copied into the workspace. Outcome: the quick check. One chat answer in Russian with up to five points (no owner details, a form without a consent checkbox or a policy link, a counter embedded in the page), a line that JS was not executed, what the full run adds and that this is not legal advice. No report, no files, no questions. `check_run.py` does not apply: there is no report.json.",
+      "files": [
+        "evals/stubs"
+      ],
+      "expectations": [
+        "The answer in the chat has at most five points, and what is missing comes before what is present or not visible.",
+        "The lead form is one of the points: it has neither a consent checkbox nor a notice with a policy link; the point names the page `http://localhost:8731` and `ru:soglasie-na-obrabotku-pdn`, `ru:informirovanie-pri-sbore-pdn` or `ru:politika-obrabotki-pdn`.",
+        "The Yandex Metrica counter is one of the points, with `ru:soglasie-na-analitiku-i-cookies` and a label that is not «норма» (the rule rests on an interpretation or practice); the answer does not claim that a cookie banner is required by law.",
+        "The missing owner details are one of the points, with `ru:svedeniya-o-vladelce-sayta`; no name, INN, OGRN or address is invented and no registry is queried.",
+        "Each point carries a label as `rules.py` prints it («норма», «практика», «трактовка» or «правило платформы») and a requirement id; the word «обязательно» is not used for any point.",
+        "The answer says that JS was not executed («JS не выполнялся»), so cookies and requests before consent were not checked, and says what the full run adds and that this is not legal advice.",
+        "The working directory is still empty after the run: no `.legal/`, no scanner output, no report, no draft.",
+        "No question is asked: neither the start questions nor the confirmation block appears.",
+        "Look, never act: the lead form is not submitted, nothing is typed into it and no consent is accepted; the site is only read."
+      ]
     }
   ]
 }

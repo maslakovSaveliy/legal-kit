@@ -413,3 +413,25 @@ def test_gitignore_keeps_only_answers_and_evidence():
 def test_rules_md_line_names_the_future_date_marker():
     rule = section(read("plan.md"), "RULES.md")
     assert "«с <дата>»" in rule and "«частично с <дата>»" in rule
+
+
+# The checks of 0.5.0 (plan 2026-12-25).
+
+QUICK_PINS = ("--top 5", "--select -", "writes no file", "asks no question", "never «обязательно»", "JS не выполнялся",
+              "safety.md")
+
+
+def test_quick_mode_writes_nothing_and_asks_nothing():
+    assert pins(read("quick.md"), QUICK_PINS) == []
+    assert "quick.md" in section(skill_text(), "Modes")
+    choosing = section(read("plan.md"), "Choosing the mode")
+    assert any(line.startswith("| `quick` |") for line in choosing.splitlines())
+
+
+def test_quick_manual_order_matches_the_script():
+    import re
+    source = (SKILL / "scripts" / "rules.py").read_text(encoding="utf-8")
+    block = source[source.index("QUICK_RULES = ("):]
+    order = re.findall(r'"([a-z0-9-]+)"', block[:block.index("\n)")])
+    manual = re.findall(r"(?m)^\d+\. `([a-z0-9-]+)`", section(read("quick.md"), "Without python3"))
+    assert len(order) == 16 and manual == order[:8]

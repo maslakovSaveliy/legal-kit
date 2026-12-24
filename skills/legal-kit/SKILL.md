@@ -17,6 +17,7 @@ One run sets up the legal side of a product (a site, a web or mobile app, or a b
 - **Audit** (`repo+prod`, `repo-only`, `prod-only`): the product exists; the phases below run as written.
 - **Plan** (`plan`): the product is not built yet or the request is a new project («создаю сайт», «до разработки», "new project"). Features come from the owner's words (`product.planned_features`, `select.py --planned`); the run writes `.legal/plan.md` (`report.py render --plan`), `.legal/RULES.md` (`scripts/rules.py`) and drafts, and integrates nothing.
 - **Feature** (`feature`): one function is being added to an existing project («добавляю оплату», «пишу бота»). Give its rules from `references/rules/` in the chat, rebuild `RULES.md` when it exists, ask at most one question, write no report.
+- **Quick** (`quick`): a short look at a site («быстро глянь», "quick check") with an address or code. Follow [quick.md](references/workflow/quick.md) alone: up to five points in the chat, no question, no file, none of the phases below, `.legal/` is not created.
 - Every mode keeps the hard rules: a rule that is an interpretation, a practice or a platform rule is never presented as an obligation.
 
 Paths here and in the references are relative to this skill's folder (`<skill>` in commands). Run scripts as `python3 <skill>/scripts/<name>.py` from the user's project. They need Python 3.9+ and the standard library only. Without `python3`, every workflow file ends with a "Without python3" section that gives the manual equivalent.
@@ -77,7 +78,7 @@ Everything the skill keeps lives in `.legal/`:
 
 ## Scripts
 
-They print JSON, except `render`, `rules.py` and `kb.py card`, which print Markdown, and `calendar`, which prints iCalendar, and never change the project; only `kb.py extract` writes, into the folder it is given. Exact flags: `--help` of each script and the workflow file named here.
+They print JSON, except `render`, `rules.py` (JSON with `--json`) and `kb.py card`, which print Markdown, and `calendar`, which prints iCalendar, and never change the project; only `kb.py extract` writes, into the folder it is given. Exact flags: `--help` of each script and the workflow file named here.
 
 | Script | Phase | Does |
 |---|---|---|
@@ -88,7 +89,7 @@ They print JSON, except `render`, `rules.py` and `kb.py card`, which print Markd
 | `scripts/select.py --answers .legal/answers.json --features …` | 2 | applicable and filtered requirements, templates and documents with their triggers, owner questions, owner checks |
 | `scripts/check_docs.py DRAFT… [--public PAGE]… --answers .legal/answers.json` | 5, 6 | placeholders (requisite, fact or runtime; blocking only on public pages), conditions, INN and OGRN checksums (blocking only on public pages), mismatches, forbidden clauses (`risk` never blocks) |
 | `scripts/report.py verify\|render\|calendar\|stamp\|changes` | 2, 7 | checks the report against the base; renders it as Markdown, or `plan.md` with `--plan`; prints the roadmap dates as iCalendar; stamps the report with the base; compares the previous stamp with this run |
-| `scripts/rules.py --select …` | 7 | `.legal/RULES.md`: the rules of `references/rules/` that apply, at most 60 lines |
+| `scripts/rules.py --select …` | 7, quick | `.legal/RULES.md`: the rules of `references/rules/` that apply, at most 60 lines; `--top N` and `--only-features` narrow them, `--json` prints them as data, `--select -` reads stdin |
 
 ## Workflow
 
@@ -101,7 +102,7 @@ Run the phases in order. Phases 0 to 4 never touch the project's files outside `
 - Detect the user's language: the dialog, the questions and the report use it; documents stay in Russian.
 - Load `.legal/answers.json`, `.legal/state.json` and the previous `.legal/report.json` (a rerun). Create `.legal/.gitignore` and `.legal/sources.json` (`[]`) if missing.
 - Write facts from the prompt into `answers.json` at once (status, name, INN, URLs, product kind, requisites the owner withholds into `owner.withheld`); unknown stays `null`, nothing is guessed. A value the prompt gives is never asked again: later it is shown as confirmed. A `localhost` URL is a recon target, never stored in `product.urls`.
-- Choose the jurisdiction (`ru` when the owner or the users are in Russia and nothing points to another country) and the mode: `repo+prod`, `repo-only`, `prod-only`, or `plan` / `feature` by the words of the request ([plan.md](references/workflow/plan.md#choosing-the-mode)). With a repo, store listings are not a live URL; with no code, a store listing or a bot link alone is the `prod-only` target.
+- Choose the jurisdiction (`ru` when the owner or the users are in Russia and nothing points to another country) and the mode: `repo+prod`, `repo-only`, `prod-only`, or `plan` / `feature` / `quick` by the words of the request ([plan.md](references/workflow/plan.md#choosing-the-mode)); `quick` is recognised before anything is written and leaves the phases ([quick.md](references/workflow/quick.md)). With a repo, store listings are not a live URL; with no code, a store listing or a bot link alone is the `prod-only` target.
 - Record whether the git tree is clean before anything is written.
 - **Gate:** if the prompt and `answers.json` lack the product, the owner or a URL or repo, ask the start questions for the keys still empty (at most 5, one message) and wait. Code or any URL, a local one included, answers what the product is and where it runs. If the owner is still unknown afterwards, continue with `null` and guess from the footer and WHOIS. Mode `feature` skips this gate.
 

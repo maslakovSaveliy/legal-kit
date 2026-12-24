@@ -8,7 +8,7 @@
 - SKILL.md links go straight to files under references/ or scripts/, never to a README.
 - Reference files longer than 100 lines open with a table of contents (generated cards
   are exempt).
-- The ten workflow files exist and SKILL.md links each of them.
+- The workflow files exist and SKILL.md links each of them.
 
 Stdlib only; the repo root is located from this file.
 """
@@ -38,6 +38,7 @@ WORKFLOW_FILES = (
     "safety",
     "report",
     "plan",
+    "quick",
 )
 
 MAX_SKILL_BODY_LINES = 500
