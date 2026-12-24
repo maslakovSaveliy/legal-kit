@@ -83,6 +83,7 @@ They print JSON, except `render`, `rules.py` (JSON with `--json`) and `kb.py car
 | Script | Phase | Does |
 |---|---|---|
 | `scripts/scan_repo.py ROOT` | 1 | stacks, features with file and line, legal pages, forms, design inventory |
+| `scripts/scan_diff.py ROOT [--base REF] [--head REF]` | review | what a diff changed on the legal side: features, forms, legal pages, managed files, requisites; git is only read |
 | `scripts/scan_url.py URL` | 1 | static crawl: features, forms, legal links, third-party hosts, cookies; `js_executed` is always false |
 | `scripts/registry.py egrul\|npd\|whois\|cbr\|rkn ARG` | 1 | one registry lookup: `ok`, `not_found`, `manual` or `error` |
 | `scripts/kb.py card\|search\|list\|extract` | 2, 5 | the requirement cards from `cards.tar.gz`: a card or one section of it, a text search, the list |

@@ -679,11 +679,14 @@ def feature_flags(rel, ext, text, manifest):
     return {"manifest": manifest, "code": code, "ui": ui}
 
 
-def scan(root, catalog_path, gate=True):
+def scan(root, catalog_path, gate=True, only=None):
+    """The scan result of the tree under root; ``only(rel) -> bool`` narrows it to some of the walked files."""
     catalog = _kb.load_catalog(catalog_path)
     warnings = list(catalog.warnings)
     skipped_dirs = []
     files = walk(root, skipped_dirs)
+    if only is not None:
+        files = [item for item in files if only(item[0])]
     rels = [rel for rel, _, _ in files]
 
     evidence, forms, legal, footer_markup = {}, [], {}, []
