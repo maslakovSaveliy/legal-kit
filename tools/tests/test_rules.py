@@ -438,3 +438,103 @@ def test_rules_no_marker_when_in_force(tmp_path):
     out = run_real(tmp_path, select_out([AI_SERVICE], features=["tech.generative_ai"]), "--today", "2027-03-01")
     line = [l for l in rule_lines(out.stdout) if AI_SERVICE in l][0]
     assert "трактовка; как: " in line
+
+
+# --------------------------------------------------------------------------
+# JSON, the top list of the quick check and the filter by feature (0.5.0)
+# --------------------------------------------------------------------------
+
+def rules_module():
+    if str(SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SCRIPTS))
+    spec = importlib.util.spec_from_file_location("legalkit_rules_05", SCRIPTS / "rules.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def every_rule_requirement():
+    return sorted({req for rule in rules().values() for req in rule["reqs"]})
+
+
+def json_rules(result):
+    assert result.returncode == 0, result.stderr
+    data = json.loads(result.stdout)
+    assert set(data) == {"rules"}
+    return data["rules"]
+
+
+LANDING = ("forms.contact", "analytics.web_counter")
+
+
+def test_quick_rules_exist_in_the_library():
+    quick_rules = rules_module().QUICK_RULES
+    assert set(quick_rules) <= set(rules())
+    assert len(quick_rules) == len(set(quick_rules))
+
+
+def test_rules_top_for_a_landing(tmp_path):
+    data = select_out(every_rule_requirement(), features=LANDING)
+    found = json_rules(run_real(tmp_path, data, "--top", "5", "--json"))
+    assert [r["id"] for r in found] == ["owner-details-in-footer", "form-policy-link-or-notice",
+                                        "analytics-after-consent", "consent-separate-checkbox",
+                                        "banner-reject-equal-to-accept"]
+    assert next(r for r in found if r["id"] == "analytics-after-consent")["label"] != "norm"
+
+
+def test_rules_top_skips_what_a_page_cannot_show(tmp_path):
+    data = select_out(every_rule_requirement(), features=LANDING)
+    everything = {r["id"] for r in json_rules(run_real(tmp_path, data, "--json"))}
+    top = {r["id"] for r in json_rules(run_real(tmp_path, data, "--top", "50", "--json"))}
+    hidden = {"data-stored-in-russia", "consent-log-append-only"}
+    assert hidden <= everything and not hidden & top
+
+
+def test_rules_top_skips_wholly_future_rules():
+    module = rules_module()
+    ahead, partly = module.QUICK_RULES[:2]
+    picked = [{"id": ahead, "marker": ("from", "2027-03-01")}, {"id": partly, "marker": ("partly", "2027-03-01")}]
+    assert [r["id"] for r in module.quick(picked, 5)] == [partly]
+
+
+def test_rules_only_features(tmp_path):
+    data = select_out(every_rule_requirement(), features=LANDING)
+    ids = {r["id"] for r in json_rules(run_real(tmp_path, data, "--only-features", "analytics.web_counter", "--json"))}
+    assert "analytics-after-consent" in ids
+    assert not ids & {"consent-separate-checkbox", "owner-details-in-footer"}
+
+
+def test_rules_json_shape_and_label_text(tmp_path):
+    data = select_out(["ru:t-always", "ru:t-future"])
+    found = json_rules(run_rules(tmp_path, data, "--json", "--max-lines", "5"))
+    assert all(set(r) == {"id", "title", "label", "label_text", "reqs", "how"} for r in found)
+    future = next(r for r in found if r["reqs"] == ["ru:t-future"])
+    assert future["title"] == "Будущая норма" and future["label"] == "norm"
+    assert future["label_text"] == "норма с 2027-03-01"
+    markdown = rule_lines(run_rules(tmp_path, data).stdout)
+    assert ["- %s — %s, %s; как: %s" % (r["title"], ", ".join(r["reqs"]), r["label_text"], r["how"])
+            for r in found] == markdown
+    english = json_rules(run_rules(tmp_path, data, "--json", "--lang", "en"))
+    assert next(r for r in english if r["reqs"] == ["ru:t-future"])["label_text"] == "norm from 2027-03-01"
+
+
+def run_stdin(text):
+    import subprocess
+    return subprocess.run([sys.executable, str(SCRIPTS / "rules.py"), "--select", "-", "--kb", str(FIX_KB), "--rules",
+                           str(FIX_RULES), "--today", "2026-10-24", "--version", "0.2.0"],
+                          input=text.encode("utf-8"), capture_output=True)
+
+
+def test_rules_select_from_stdin(tmp_path):
+    data = select_out(["ru:t-always", "ru:t-analytics"], features=["analytics.web_counter"])
+    piped = run_stdin(json.dumps(data))
+    assert piped.returncode == 0, piped.stderr
+    assert piped.stdout.decode("utf-8") == run_rules(tmp_path, data).stdout
+    for broken in ("{", "", "[]"):
+        bad = run_stdin(broken)
+        assert bad.returncode == 2 and bad.stderr.strip() and b"Traceback" not in bad.stderr, broken
+
+
+def test_rules_top_zero_exits_2(tmp_path):
+    result = run_rules(tmp_path, select_out(["ru:t-always"]), "--top", "0")
+    assert result.returncode == 2 and "--top" in result.stderr and "unrecognized" not in result.stderr
