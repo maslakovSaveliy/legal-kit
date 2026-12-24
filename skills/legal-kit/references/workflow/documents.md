@@ -62,6 +62,8 @@ A foreign owner (`owner.status` `foreign`) has its own variant only in the requi
 
 Template defaults are not placeholders to ask about: the edition date is the run date; the version continues the existing document's numbering or starts at 1.0; a variant from section 6 follows [Disputed places](#disputed-places).
 
+The policy template's sentence «Предыдущие редакции доступны в архиве: …» with `{{ССЫЛКА_НА_АРХИВ_РЕДАКЦИЙ}}` stays only when the site already has a page with previous editions, whose URL fills the placeholder. Otherwise leave the sentence out of the draft and the page: no question to the owner and no «Сделать вам» row. `.legal/archive/` is not such a page.
+
 ### Previous editions
 
 A rerun that changes the text of a public document the skill manages (an entry of kind `page` in `.legal/state.json` whose sha256 matches the file) keeps the edition it replaces:

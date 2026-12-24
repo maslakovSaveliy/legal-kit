@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+Fixes after a live run of 0.4.0 and a rerun of the same project.
+
+### Scripts
+
+- `report.py render` keeps an `n_a` row of bucket `disputed` (text addressed to AI agents found in the product) in «Спорно» and counts it in the summary. In 0.4.0 it was folded away under «Не относится к продукту».
+- `report.py changes` prints a fifth list, `took_effect`: requirements with a date that passed between the previous report and this run. The report renders it as «Вступили в силу полностью или частично». Before, a norm that came into force between two runs on the same base was not mentioned.
+- `report.py changes` no longer lists a requirement under `no_longer_selected` when the previous report had only `n_a` rows for it.
+- `report.py render` no longer crashes on evidence whose `file` or `url` is not a string.
+
+### Workflow
+
+- A rerun assesses the requirements of `took_effect` again as norms in force; a roadmap row whose date has passed is not carried over.
+- Phase 7 in `SKILL.md` and the plan mode name the `report.py stamp` step (after `verify` exits 0), without which the next run has nothing to compare with; the plan mode also writes the calendar.
+- The policy's sentence about an archive of previous editions stays only when the site already has such a page; otherwise it is left out of the draft and the page.
+
 ## [0.4.0] - 2026-12-06
 
 After the run: what to do first, what changed since the last run, dates in a calendar, previous editions kept.

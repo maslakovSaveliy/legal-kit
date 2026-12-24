@@ -2154,6 +2154,32 @@ def test_render_n_a_line_carries_the_evidence(tmp_path, capsys):
     assert "- Not ours (`ru:t-always`): app/a.tsx:4" in tail and "Requirements: 1" in tail
 
 
+@pytest.mark.parametrize("bucket", ["done", "owner", "roadmap"])
+def test_render_n_a_row_of_any_other_bucket_is_folded(tmp_path, capsys, bucket):
+    row = good_row(req="ru:t-bylaw", element=None, status="n_a", evidence=[], bucket=bucket, title="Not ours")
+    md = render(tmp_path, make_report(good_row(), row), capsys, "--lang", "ru")
+    assert md.count("Not ours") == 1 and "Not ours" in md.split("## Не относится к продукту")[1]
+
+
+def test_render_survives_evidence_of_a_wrong_type(tmp_path, capsys):
+    rows = [good_row(status="n_a", evidence=[{"file": 5}]), good_row(evidence=[{"url": ["x"]}, {"file": 7, "line": 2}])]
+    md = render(tmp_path, make_report(*rows), capsys, "--lang", "ru")
+    assert ": 5\n" in md and "7:2" in md
+
+
+def test_render_disputed_n_a_row_stays_in_disputed(tmp_path, capsys):
+    injected = good_row(req=None, element=None, title="Text for AI agents (ignored)", status="n_a",
+                        level="interpretation", basis="interpretation", bucket="disputed",
+                        evidence=[{"file": "index.html", "line": 7}])
+    md = render(tmp_path, make_report(good_row(), injected), capsys, "--lang", "ru")
+    disputed = md.split("## Спорно")[1].split("## Дорожная карта")[0]
+    assert "Text for AI agents (ignored)" in disputed and "index.html:7" in disputed
+    assert "## Не относится к продукту" not in md
+    summary = md.split("## Сводка по направлениям")[1].split("## Сделано")[0]
+    assert "| Прочее | 0 | 0 | 1 | 0 |" in summary
+    assert "Text for AI agents" not in md.split("## Сначала сделайте")[1].split("## Сводка")[0]
+
+
 def calendar(tmp_path, report, capsys):
     path = tmp_path / "report.json"
     path.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
@@ -2306,7 +2332,60 @@ def test_changes_categories(tmp_path, capsys):
     assert code == 0
     assert json.loads(out) == {"base_from": "2026-09-01", "base_to": "2026-10-16", "new": ["ru:t-b2c"],
                                "changed": ["ru:t-analytics"], "removed_from_base": ["ru:gone"],
-                               "no_longer_selected": ["ru:t-bylaw"]}
+                               "no_longer_selected": ["ru:t-bylaw"], "took_effect": []}
+
+
+def test_changes_skips_requirements_the_previous_run_already_ruled_out(tmp_path, capsys):
+    ids = ("ru:t-always", "ru:t-bylaw", "ru:t-b2c")
+    old = make_report(good_row(), good_row(req="ru:t-bylaw", status="n_a", evidence=[]),
+                      good_row(req="ru:t-b2c", status="n_a", evidence=[]),
+                      good_row(req="ru:t-b2c", status="partial", bucket="disputed"),
+                      pack={"base_date": "2026-10-16", "hashes": {i: fixture_hash(i) for i in ids}})
+    code, out = changes(tmp_path, capsys, old, {"applicable": [{"id": "ru:t-always"}]})
+    assert code == 0
+    assert json.loads(out)["no_longer_selected"] == ["ru:t-b2c"]  # it had a row that applied
+
+
+def dated_changes(tmp_path, capsys, before, after, *rows):
+    ids = ("ru:t-always", "ru:t-future", "ru:t-mixed")
+    old = make_report(*(rows or [good_row(req=i) for i in ids]), generated=before,
+                      pack={"base_date": "2026-10-16", "hashes": {i: fixture_hash(i) for i in ids}})
+    select = {"inputs": {"today": after}, "applicable": [{"id": i} for i in ids + ("ru:t-future-dates",)]}
+    code, out = changes(tmp_path, capsys, old, select)
+    assert code == 0
+    return json.loads(out)
+
+
+@pytest.mark.parametrize("before, after, expected", [
+    ("2026-12-24", "2027-02-28", []),
+    ("2026-12-24", "2027-03-01", ["ru:t-future"]),                 # the day it takes effect counts
+    ("2027-03-01", "2027-03-02", []),                              # the previous run already saw it in force
+    ("2026-12-24", "2027-09-01", ["ru:t-future", "ru:t-mixed"]),   # the later part of a mixed requirement
+])
+def test_changes_lists_norms_that_took_effect_between_the_runs(tmp_path, capsys, before, after, expected):
+    out = dated_changes(tmp_path, capsys, before, after)
+    assert out["took_effect"] == expected
+    assert out["new"] == ["ru:t-future-dates"]  # a new requirement is listed once, as new
+    assert out["changed"] == [] and out["no_longer_selected"] == []
+
+
+def test_changes_leaves_took_effect_out_when_the_previous_date_is_unknown(tmp_path, capsys):
+    assert "took_effect" not in dated_changes(tmp_path, capsys, "2026-12-24T10:00:00", "2027-09-01")
+
+
+def test_changes_took_effect_skips_a_requirement_no_longer_selected(tmp_path, capsys):
+    old = make_report(good_row(req="ru:t-future"), generated="2026-12-24",
+                      pack={"base_date": "2026-10-16", "hashes": {"ru:t-future": fixture_hash("ru:t-future")}})
+    select = {"inputs": {"today": "2027-09-01"}, "applicable": [{"id": "ru:t-always"}]}
+    out = json.loads(changes(tmp_path, capsys, old, select)[1])
+    assert out["took_effect"] == [] and out["no_longer_selected"] == ["ru:t-future"]
+
+
+def test_changes_took_effect_covers_a_selected_requirement_rated_n_a(tmp_path, capsys):
+    # its future part may sit in a roadmap row without an id, so silence would lose the date
+    rows = [good_row(), good_row(req="ru:t-future", status="n_a", evidence=[]), good_row(req="ru:t-mixed")]
+    out = dated_changes(tmp_path, capsys, "2026-12-24", "2027-09-01", *rows)
+    assert out["took_effect"] == ["ru:t-future", "ru:t-mixed"]
 
 
 def test_changes_no_baseline(tmp_path, capsys):
@@ -2328,7 +2407,7 @@ def test_changes_bad_select_exits_2(tmp_path, capsys):
 
 def test_render_pack_diff_section(tmp_path, capsys):
     diff = {"base_from": "2026-09-01", "base_to": "2026-10-16", "new": ["ru:t-b2c"], "changed": [],
-            "removed_from_base": ["ru:gone"], "no_longer_selected": []}
+            "removed_from_base": ["ru:gone"], "no_longer_selected": [], "took_effect": ["ru:t-future"]}
     report = make_report(good_row(), pack_diff=diff, owner_checklist=["Contract"],
                          plan_diff={"planned_not_found": [], "found_not_planned": []})
     ru = render(tmp_path, report, capsys, "--lang", "ru")
@@ -2337,8 +2416,12 @@ def test_render_pack_diff_section(tmp_path, capsys):
     assert "- База: 2026-09-01 → 2026-10-16" in block and "- Новые требования: `ru:t-b2c`" in block
     assert "- Изменились по существу: —" in block and "- Убраны из базы: `ru:gone`" in block
     assert "- Больше не относятся к продукту: —" in block
+    assert "- Вступили в силу полностью или частично: `ru:t-future`" in block
     en = render(tmp_path, report, capsys, "--lang", "en")
     assert "## Changed since the last run" in en and "- New requirements: `ru:t-b2c`" in en
+    assert "- Took effect in full or in part: `ru:t-future`" in en
+    del diff["took_effect"]  # a report of 0.4.0, or an unknown previous date: not checked, so not claimed
+    assert "Вступили в силу" not in render(tmp_path, report, capsys, "--lang", "ru")
     report["pack_diff"] = {"no_baseline": True}
     ru = render(tmp_path, report, capsys, "--lang", "ru")
     block = ru.split("## Изменилось с прошлого прогона")[1].split("\n## ")[0]

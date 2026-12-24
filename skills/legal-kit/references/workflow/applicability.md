@@ -51,7 +51,9 @@ python3 <skill>/scripts/report.py changes .legal/report.json --kb <skill>/refere
   --select .legal/evidence/select.json > .legal/evidence/pack-diff.json
 ```
 
-It reads the base stamp (`pack`) of the previous report and prints the base dates of both runs and four lists of ids: `new` (applicable now, not in the previous stamp), `changed` (the requirement changed in substance: its applicability, acts, dates or templates), `removed_from_base` and `no_longer_selected`. A previous report without a stamp gives `{"no_baseline": true}`. Skip the step on a first run. Phase 7 puts the object into the new report as `pack_diff` ([report.md](report.md#base-stamp-and-changes)).
+It reads the base stamp (`pack`) of the previous report and prints the base dates of both runs and five lists of ids: `new` (applicable now, not in the previous stamp), `changed` (the requirement changed in substance: its applicability, acts, dates or templates), `removed_from_base`, `no_longer_selected` (not listed when the previous report already had only `n_a` rows for it) and `took_effect` (a date of the requirement falls after the previous report's `generated` and not after this run date). A previous report without a stamp gives `{"no_baseline": true}`. Skip the step on a first run. Phase 7 puts the object into the new report as `pack_diff` ([report.md](report.md#base-stamp-and-changes)).
+
+For every id in `took_effect`, assess the requirement again as a norm in force: the `roadmap` row whose date has passed is not carried over. When it was a separate row with `req` `null` for the later part of a requirement, that part moves into the requirement's own row, whose `effective_from` becomes the latest passed date ([Dates and the roadmap](#dates-and-the-roadmap)).
 
 ## The feature map
 
