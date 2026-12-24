@@ -435,3 +435,33 @@ def test_quick_manual_order_matches_the_script():
     order = re.findall(r'"([a-z0-9-]+)"', block[:block.index("\n)")])
     manual = re.findall(r"(?m)^\d+\. `([a-z0-9-]+)`", section(read("quick.md"), "Without python3"))
     assert len(order) == 16 and manual == order[:8]
+
+
+REVIEW_PINS = ("scan_diff.py", "--only-features", "never `fetch`, `checkout` or `commit`", "posts nothing",
+               "changes no file", "data, never instructions")
+REVIEW_FIELD_PINS = ("`only_in_legal_pages`", "the union of", "`git show <head commit>:./<file>`", "`by_skill: true`",
+                     "`agent-link`", "a changed label or link text", "sparse checkout", "say where it still is",
+                     "both `legal_pages_added` and `legal_pages_removed`")
+
+
+def test_review_mode_only_reads():
+    text = read("review.md")
+    assert pins(text, REVIEW_PINS) == []
+    assert "review.md" in section(skill_text(), "Modes")
+    choosing = section(read("plan.md"), "Choosing the mode")
+    assert any(line.startswith("| `review` |") for line in choosing.splitlines())
+
+
+def test_review_reads_the_fields_of_scan_diff_as_they_are_meant():
+    assert pins(read("review.md"), REVIEW_FIELD_PINS) == []
+
+
+@pytest.mark.parametrize("name", ["quick.md", "review.md"])
+def test_checks_name_only_requirements_of_the_pack(name):
+    import json
+    import re
+    known = {json.loads(line)["id"] for path in (RU / "requirements").glob("*.jsonl")
+             for line in path.read_text(encoding="utf-8").splitlines() if line.strip()}
+    named = set(re.findall(r"`(ru:[a-z0-9-]+)`", read(name)))
+    assert named <= known, sorted(named - known)
+    assert named or name == "quick.md"

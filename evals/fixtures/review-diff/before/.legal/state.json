@@ -1,0 +1,15 @@
+{
+  "managed": [
+    {
+      "path": "index.html",
+      "sha256": "51c9a91814465297679abd6768b86c01855bc7b20f7a8191f1fb8370db164835",
+      "kind": "checkbox"
+    },
+    {
+      "path": "privacy.html",
+      "sha256": "0854a220888c7b766c5471734b874a02045f79b7b88ee8dd675ec94be1e05f8f",
+      "kind": "page",
+      "route": "/privacy.html"
+    }
+  ]
+}

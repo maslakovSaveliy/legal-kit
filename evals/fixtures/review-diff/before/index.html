@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ромашка — ремонт квартир под ключ</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="logo" href="/">Ромашка</a>
+    <a href="contacts.html">Контакты</a>
+  </header>
+
+  <main>
+    <h1>Ремонт квартир под ключ</h1>
+
+    <section id="calc">
+      <h2>Рассчитать стоимость</h2>
+      <form id="lead-form" method="post" action="/lead">
+        <label>Ваше имя <input type="text" name="name" required></label>
+        <label>Телефон <input type="tel" name="phone" required></label>
+        <label><input type="checkbox" name="consent_pd" required> Даю согласие на обработку персональных данных</label>
+        <a href="privacy.html">Политика обработки персональных данных</a>
+        <button type="submit" class="button">Отправить заявку</button>
+      </form>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>ООО «Ромашка-тест», ИНН 0012345017, ОГРН 1220000000010</p>
+    <p>119000, г. Москва, ул. Тестовая, д. 1, info@romashka.test</p>
+    <a href="privacy.html">Политика обработки персональных данных</a>
+  </footer>
+</body>
+</html>

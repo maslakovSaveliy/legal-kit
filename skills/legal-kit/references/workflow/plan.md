@@ -25,9 +25,10 @@ Decide in phase 0, from the words of the request first and the project second.
 | `plan` | no code, or the scan finds no features and no legal pages; or the request says «создаю», «новый проект», «до разработки», «перед запуском», "new project", "build checklist"; or the owner gives a spec or mockups | `.legal/plan.md`, `.legal/RULES.md`, drafts in `.legal/drafts/`, `report.json` with `mode: "plan"` |
 | `feature` | an existing project gets one function now: «добавляю оплату», «делаю форму заявки», «пишу бота» | the rules for that function in the chat; `.legal/RULES.md` rebuilt when it exists or is asked for; no report |
 | `quick` | «быстро», «по-быстрому глянь», "quick check" with an address or code; not for a bot or a store listing, and not when the request is to set up or to check in full | up to five points in the chat, no file and no question ([quick.md](quick.md)) |
+| `review` | a legal question about a diff, a branch or a pull request: «проверь PR», «что сломал этот diff по 152-ФЗ», "legal review of my changes"; not a code review without a legal question | findings in the chat, no file changed, nothing posted ([review.md](review.md)) |
 
 - Plan requested, but the scan found features: run the audit. The owner's words go to `product.planned_features` and are compared with the code (plan vs fact); one line of the chat says the mode was changed from `plan` to the audit because code already exists.
-- The mode is recorded in `report.json` (`mode`). The feature mode and the quick check write no report.
+- The mode is recorded in `report.json` (`mode`). The feature mode, the quick check and the review write no report.
 
 ## Features in the owner's words
 
@@ -109,7 +110,7 @@ When `product.planned_features` is not empty, the audit compares it with what re
 
 ## Suggestions after the run
 
-Every run except the feature mode and the quick check ends with «Что можно улучшить или добавить»: `suggestions` in `report.json`, at most 7 items, and a short block in the chat.
+Every run except the feature mode, the quick check and the review ends with «Что можно улучшить или добавить»: `suggestions` in `report.json`, at most 7 items, and a short block in the chat.
 
 - An item: what to do, why (requirement id or «практика»), level `recommended` or `interpretation`, effort `small` or `work`, `auto` when the skill can do it on a rerun.
 - Sources: `recommended` and `interpretation` rows not done, future norms, disputed points with a safe variant, map notes (for example the acquirer's root certificate), consent UX, a missing `RULES.md`, `planned_not_found`.

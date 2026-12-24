@@ -10,7 +10,7 @@ import unicodedata
 
 import pytest
 
-from test_scripts import REAL_CATALOG, SCRIPTS, load
+from test_scripts import REAL_CATALOG, ROOT, SCRIPTS, load
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
 
@@ -411,6 +411,27 @@ def test_diff_blobs_that_are_not_written_out(tmp_path):
     assert written.pop("index.html") > 0
     assert written == {".env": 0, "key.pem": 0, "logo.png": 0, "big.html": 0}
     assert not (tmp_path / "evil.html").exists()
+
+
+def test_diff_on_the_review_fixture(tmp_path):
+    source = ROOT / "evals" / "fixtures" / "review-diff"
+
+    def files(side):
+        return {p.relative_to(source / side).as_posix(): p.read_bytes()
+                for p in (source / side).rglob("*") if p.is_file()}
+
+    repo = Repo(tmp_path, files("before"))
+    repo.write(files("after"))
+    (repo.root / "privacy.html").unlink()
+    out = repo.diff()
+    assert out["files"] == {"added": [], "modified": ["css/style.css", "index.html"], "deleted": ["privacy.html"]}
+    assert len(out["forms_added"]) == 1 and out["forms_added"][0]["has_consent_checkbox"] is False
+    assert out["forms_changed"] == [] and out["forms_removed"] == []
+    assert "analytics.web_counter" in ids(out["features_added"])
+    assert {"analytics.web_counter", "forms.contact"} <= set(out["features_to_check"])
+    assert out["requisites_removed"] == [{"file": "index.html", "kind": "inn", "value": INN}]
+    assert {(m["path"], m["change"], m["by_skill"]) for m in out["managed_changed"]} == {
+        ("index.html", "modified", False), ("privacy.html", "deleted", False)}
 
 
 def test_scan_only_filters_files(tmp_path):

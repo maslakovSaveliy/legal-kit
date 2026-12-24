@@ -39,6 +39,7 @@ WORKFLOW_FILES = (
     "report",
     "plan",
     "quick",
+    "review",
 )
 
 MAX_SKILL_BODY_LINES = 500
