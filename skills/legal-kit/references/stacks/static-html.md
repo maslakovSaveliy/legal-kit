@@ -166,4 +166,4 @@ Add Политика / Оферта / Возврат / Реквизиты to the
 - Generators: `npm run build`, `hugo --gc --minify`, `bundle exec jekyll build`. Plain: serve with `python3 -m http.server 8000` and `curl -sI localhost:8000/legal/privacy.html | head -1` for each new page.
 - `grep -rhoE 'href="/legal/[^"#]+"' --include=*.html . | sort -u` and confirm every target exists. `grep -L 'legal/privacy' $(find . -name '*.html' -not -path './legal/*' -not -path './node_modules/*')` lists pages still missing the footer link. Re-run the Detect grep: counter hosts must remain only in `consent.js`.
 - In a browser with empty storage, no request to counter hosts before Accept; Reject then reload keeps it that way.
-- Record every created or edited file in `.legal/state.json` `managed[]` (`path`, `sha256` of the final content, `kind`: `page` | `checkbox` | `banner` | `footer` | `consent-log`). Do not commit.
+- Record every created or edited file in `.legal/state.json` `managed[]` (`path`, `sha256` of the final content, `kind`: `page` | `checkbox` | `banner` | `footer` | `consent-log`, and `route` on the files of a legal page). Do not commit.

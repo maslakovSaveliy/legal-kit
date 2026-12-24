@@ -114,6 +114,7 @@ Every run except the feature mode, the quick check and the review ends with «Ч
 
 - An item: what to do, why (requirement id or «практика»), level `recommended` or `interpretation`, effort `small` or `work`, `auto` when the skill can do it on a rerun.
 - Sources: `recommended` and `interpretation` rows not done, future norms, disputed points with a safe variant, map notes (for example the acquirer's root certificate), consent UX, a missing `RULES.md`, `planned_not_found`.
+- «Проверка в CI, что юридические страницы на месте» (level `recommended`, why «практика», effort `small`, `auto`): only when the project is in git, a page has a `route` in `state.json` and `.legal/guard.py` is not installed yet ([ui-integration.md](ui-integration.md#guard-in-ci)).
 - Risk first, then convenience. With nothing substantial say so: an empty list renders as «Критичного нет».
 - Suggestions never raise an obligation level and are never applied without the owner's answer. Accepted ones go to `decisions.accepted_suggestions` and are not offered again.
 

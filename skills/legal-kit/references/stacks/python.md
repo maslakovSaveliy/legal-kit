@@ -169,4 +169,4 @@ class ConsentEndpointTests(TestCase):
 ```
 - Other: `ruff check .`, `mypy .`, `pytest` when configured (the same database rule). Never `alembic upgrade head` or another migration command that applies.
 - Search check: counter hosts appear only in `consent.js`. Run the server and load a page with empty cookies: no request to counter hosts before Accept.
-- Record every created or edited file in `.legal/state.json` `managed[]` (`path`, `sha256` of the final content, `kind`: `page` | `checkbox` | `banner` | `footer` | `consent-log`). Do not commit.
+- Record every created or edited file in `.legal/state.json` `managed[]` (`path`, `sha256` of the final content, `kind`: `page` | `checkbox` | `banner` | `footer` | `consent-log`, and `route` on the files of a legal page). Do not commit.

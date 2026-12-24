@@ -65,7 +65,8 @@ Everything the skill keeps lives in `.legal/`:
 | Path | Content |
 |---|---|
 | `answers.json` | owner facts, withheld requisites, document facts and decisions; schema in [owner-questions.md](references/jurisdictions/ru/owner-questions.md#схема-answersjson) |
-| `state.json` | `{"managed": [{"path", "sha256", "kind"}]}` for every file the skill created or edited; `kind` is `page`, `checkbox`, `banner`, `footer`, `consent-log`, `rules` or `agent-link` |
+| `state.json` | `{"managed": [{"path", "sha256", "kind", "route"}]}` for every file the skill created or edited; `kind` is `page`, `checkbox`, `banner`, `footer`, `consent-log`, `rules`, `agent-link` or `guard`; the optional `route` is the address of a legal page, set only on the files that page needs to open |
+| `guard.py` | the check for the project's CI that the legal pages are in place; only when the owner asked for it or accepted it |
 | `sources.json` | runtime sources: `[{"url", "fetched_at", "quote", "kind"}]`, quote at most 25 words, kind `official`, `market` or `platform`; created as `[]` at intake |
 | `report.json`, `report-YYYY-MM-DD.md` | the report and its rendering |
 | `calendar.ics` | future norm dates of the report's roadmap as an iCalendar file |
@@ -79,7 +80,7 @@ Everything the skill keeps lives in `.legal/`:
 
 ## Scripts
 
-They print JSON, except `render`, `rules.py` (JSON with `--json`) and `kb.py card`, which print Markdown, and `calendar`, which prints iCalendar, and never change the project; only `kb.py extract` writes, into the folder it is given. Exact flags: `--help` of each script and the workflow file named here.
+They print JSON, except `render`, `rules.py` (JSON with `--json`) and `kb.py card`, which print Markdown, `calendar`, which prints iCalendar, and `guard.py`, which prints text, and never change the project; only `kb.py extract` writes, into the folder it is given. Exact flags: `--help` of each script and the workflow file named here.
 
 | Script | Phase | Does |
 |---|---|---|
@@ -91,6 +92,7 @@ They print JSON, except `render`, `rules.py` (JSON with `--json`) and `kb.py car
 | `scripts/select.py --answers .legal/answers.json --features …` | 2 | applicable and filtered requirements, templates and documents with their triggers, owner questions, owner checks |
 | `scripts/check_docs.py DRAFT… [--public PAGE]… --answers .legal/answers.json` | 5, 6 | placeholders (requisite, fact or runtime; blocking only on public pages), conditions, INN and OGRN checksums (blocking only on public pages), mismatches, forbidden clauses (`risk` never blocks) |
 | `scripts/report.py verify\|render\|calendar\|stamp\|changes` | 2, 7 | checks the report against the base; renders it as Markdown, or `plan.md` with `--plan`; prints the roadmap dates as iCalendar; stamps the report with the base; compares the previous stamp with this run |
+| `scripts/guard.py [--root DIR]` | 6 | copied into `.legal/` for the project's CI: exit 1 when a file of a legal page is missing, a warning when a managed file changed; prints text |
 | `scripts/rules.py --select …` | 7, quick, review | `.legal/RULES.md`: the rules of `references/rules/` that apply, at most 60 lines; `--top N` and `--only-features` narrow them, `--json` prints them as data, `--select -` reads stdin |
 
 ## Workflow
@@ -158,7 +160,8 @@ Run the phases in order. Phases 0 to 4 never touch the project's files outside `
 - Build only what an applicable row needs; never remove the product's own widgets, features or wording to resolve a finding; never invent a configuration file the repo does not have (for example `Info.plist`): the setting becomes a manual step.
 - Pages at existing routes or `/legal/{privacy,offer,refund,requisites}`; consent checkbox unchecked and separate from accepting the offer; banner that holds counters until consent; owner block: a short footer (template section 3.2) that links to a requisites page with every element the template's element table requires for the owner's status (section 3.1); UI strings in the project's i18n catalogs, long documents may be content files per locale.
 - Consent log only on an existing backend and ORM, table `consent_log`; a migration file for every model change, never applied: by the project's tool when it does not need a non-local database, otherwise written by hand only for plain formats (Django, Alembic, Laravel, Prisma SQL); the command always in «Сделать вам».
-- Record managed files in `.legal/state.json`, run the project's typecheck, lint and build without installing anything, then `scripts/check_docs.py` with every changed page and file and the paste artifacts, each after its own `--public`; it must exit 0. Per-user values (buyer's name, order number) become the project's own interpolation. Commit nothing.
+- Record managed files in `.legal/state.json`, legal pages with their `route`, run the project's typecheck, lint and build without installing anything, then `scripts/check_docs.py` with every changed page and file and the paste artifacts, each after its own `--public`; it must exit 0. Per-user values (buyer's name, order number) become the project's own interpolation. Commit nothing.
+- When the owner asked for a check in CI or accepted that suggestion, install `.legal/guard.py`; the project's CI files are never edited, the snippet goes to «Сделать вам» ([ui-integration.md](references/workflow/ui-integration.md#guard-in-ci)).
 - Mode `plan` skips this phase: without code nothing is integrated.
 - No repo or a no-code site: artifacts in `.legal/paste/<platform>/` and step-by-step placement instructions, following [no-code.md](references/stacks/no-code.md) for Tilda, WordPress and 1C-Bitrix, whatever `apply_changes` says. A mobile app without a website: a hosting TODO and pages in `.legal/paste/html/`.
 

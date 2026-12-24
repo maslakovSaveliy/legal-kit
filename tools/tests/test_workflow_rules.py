@@ -195,7 +195,7 @@ def test_state_kinds_are_one_list():
     skill = SKILL_MD.read_text(encoding="utf-8")
     row = next(line for line in skill.splitlines() if line.startswith("| `state.json` |"))
     table = read("ui-integration.md")
-    for kind in ("page", "checkbox", "banner", "footer", "consent-log", "rules", "agent-link"):
+    for kind in ("page", "checkbox", "banner", "footer", "consent-log", "rules", "agent-link", "guard"):
         assert "`%s`" % kind in row, kind
         assert "| `%s` |" % kind in table, kind
 
@@ -465,3 +465,34 @@ def test_checks_name_only_requirements_of_the_pack(name):
     named = set(re.findall(r"`(ru:[a-z0-9-]+)`", read(name)))
     assert named <= known, sorted(named - known)
     assert named or name == "quick.md"
+
+
+GUARD_PINS = ("only when the owner asked or accepted", "never edits the project's CI files", "`route`",
+              "`decisions.accepted_suggestions`", "- run: python3 .legal/guard.py", "`git check-ignore",
+              "commit `.legal/state.json` and `.legal/guard.py`")
+ROUTE_PINS = ("An entry written by an older version has no `route`", "without rewriting the page",
+              "An entry whose file is gone")
+
+
+def test_guard_is_installed_only_with_consent():
+    text = read("ui-integration.md")
+    assert pins(section(text, "Guard in CI"), GUARD_PINS) == []
+    assert "guard.py" in section(text, "Without python3")
+    assert "Проверка в CI, что юридические страницы на месте" in section(read("plan.md"), "Suggestions after the run")
+    facts = subsection(read("intake.md"), "Facts from the prompt")
+    assert "Проверка в CI, что юридические страницы на месте" in facts
+    skill = skill_text()
+    assert "| `guard.py` |" in skill and "ui-integration.md#guard-in-ci" in skill
+    row = next(line for line in skill.splitlines() if line.startswith("| `state.json` |"))
+    assert "`route`" in row
+
+
+def test_rerun_adds_routes_and_drops_entries_of_removed_pages():
+    assert pins(section(read("ui-integration.md"), "Reruns and state.json"), ROUTE_PINS) == []
+
+
+@pytest.mark.parametrize("name", ["nextjs", "react", "nestjs", "python", "static-html", "generic-web"])
+def test_web_stack_guides_record_the_route_of_a_page(name):
+    text = (SKILL / "references" / "stacks" / (name + ".md")).read_text(encoding="utf-8")
+    line = next(line for line in text.splitlines() if "`managed[]`" in line)
+    assert "`route` on the files of a legal page" in line
