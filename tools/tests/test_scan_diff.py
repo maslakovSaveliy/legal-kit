@@ -130,6 +130,33 @@ def test_diff_consent_removed_from_a_form(tmp_path):
     assert out["forms_added"] == [] and out["forms_removed"] == []
 
 
+def test_diff_lost_consent_names_the_form_feature(tmp_path):
+    repo = Repo(tmp_path, {"index.html": page(CONSENT_FORM, METRIKA)})
+    repo.write({"index.html": page(PLAIN_FORM, METRIKA)})
+    out = repo.diff()
+    assert len(out["forms_changed"]) == 1 and out["features_added"] == []
+    assert out["features_to_check"] == ["forms.contact"]  # the counter of the same file did not change
+
+
+def test_diff_unknown_form_falls_back_to_generic(tmp_path):
+    form = '<form action="/x"><input name="city"></form>'
+    repo = Repo(tmp_path, {"index.html": page(PLAIN_FORM)})
+    repo.write({"city.html": page(form)})
+    out = repo.diff()
+    assert [f["fields"] for f in out["forms_added"]] == [["city"]]
+    assert out["features_to_check"] == ["forms.generic"] and out["features_added"] == []
+    repo.write({"city.html": page('<form action="/x"><button>OK</button></form>')})
+    out = repo.diff()
+    assert len(out["forms_added"]) == 1 and out["features_to_check"] == []  # it asks for nothing
+
+
+def test_diff_form_inside_a_policy_page_is_checked(tmp_path):
+    repo = Repo(tmp_path, {"index.html": page()})
+    repo.write({"privacy.html": page(PLAIN_FORM, title="Политика обработки персональных данных")})
+    out = repo.diff()
+    assert "forms.contact" in out["features_to_check"] and "forms.contact" not in out["only_in_legal_pages"]
+
+
 def test_diff_moved_file_is_not_new(tmp_path):
     repo = Repo(tmp_path, {"index.html": page(PLAIN_FORM, METRIKA)})
     (repo.root / "pages").mkdir()

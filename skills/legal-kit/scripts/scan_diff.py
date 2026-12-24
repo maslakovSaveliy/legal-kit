@@ -15,9 +15,12 @@ Prints JSON; paths are relative to ROOT:
   files                 added, modified and deleted files; a moved file is one deleted and one added
   features_added        in the changed files now, nowhere in the base; with evidence
   features_removed      in the changed files of the base, nowhere now
-  features_to_check     features_added and features with more matches than before, wherever the matches moved to
-  only_in_legal_pages   features whose new matches all lie in legal texts (a policy names the counter): they are
-                        left out of features_to_check, not out of features_added
+  features_to_check     features_added and features with more matches than before, wherever the matches moved to;
+                        also, for each form of forms_added and forms_changed (after), the forms.*, auth.* and
+                        commerce.* features of its file, or forms.generic when there are none and the form has a
+                        field
+  only_in_legal_pages   features whose new matches all lie in legal texts (a policy names the counter) and that no
+                        new or changed form needs: left out of features_to_check, not out of features_added
   forms_added, forms_changed, forms_removed
                         forms as scan_repo.py describes them, compared by fields, consent checkbox and its
                         pre-checked state; a form that only moved is in none of the lists
@@ -65,6 +68,7 @@ FILE_MODES = {"100644", "100755", "100664"}  # not a symlink (120000), not a sub
 KEY_RE = re.compile(r"""(?<![A-Za-z0-9])(inn|ogrnip|ogrn)["']?\s*[:=]\s*["'`]?(\d{10,15})(?!\d)""")
 # Kinds of legal pages that are not legal texts: a form or a counter there is a real one
 LIVE_KINDS = {"contacts"}
+FORM_FEATURES = ("forms.", "auth.", "commerce.")  # what a form can stand for in the catalog
 
 
 # --------------------------------------------------------------------------
@@ -359,6 +363,16 @@ def match_forms(before, after):
     return after, changed, before
 
 
+def form_features(features, forms):
+    """Ids of the features the forms stand for; a form the catalog does not know, but with a field, is generic."""
+    found = set()
+    for form in forms:
+        here = {f["id"] for f in features if f["id"].startswith(FORM_FEATURES)
+                and any(item["file"] == form["file"] for item in f["evidence"])}
+        found |= here or ({"forms.generic"} if form["fields"] else set())
+    return found
+
+
 def requisites(text):
     """{(kind, number)} of the INN and OGRN/OGRNIP with a correct check digit in a text."""
     inns, ogrns, _ = check_docs.find_numbers(text)
@@ -471,6 +485,9 @@ def compare(root, base_ref, head_ref, catalog):
         "files": {change: sorted(name for name, value in changed.items() if value == change)
                   for change in ("added", "modified", "deleted")},
     }
+    needed = form_features(after["features"], added + [pair["after"] for pair in altered])
+    features["features_to_check"] = sorted(needed.union(features["features_to_check"]))
+    features["only_in_legal_pages"] = [i for i in features["only_in_legal_pages"] if i not in needed]
     result.update(features)
     result.update({
         "forms_added": added, "forms_changed": altered, "forms_removed": removed,
