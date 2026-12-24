@@ -141,7 +141,7 @@ A report with `mode: "plan"` describes a product that is not built yet ([plan.md
 ## Base stamp and changes
 
 - `pack_diff`: on a rerun, the object `report.py changes` wrote to `.legal/evidence/pack-diff.json` in phase 2 ([applicability.md](applicability.md#changes-since-the-last-run)), copied as it is, `{"no_baseline": true}` included. A first run has no `pack_diff`.
-- `pack`: after the rows are final, stamp the report with the base date and a hash of each requirement its rows name, and store the printed object as the top-level key `pack`; then verify and render:
+- `pack`: after `verify` exits 0 and the rows are final, stamp the report with the base date and a hash of each requirement its rows name, and store the printed object as the top-level key `pack`, then render; when a row is added or its `req` changes later, stamp again:
 
   ```sh
   python3 <skill>/scripts/report.py stamp .legal/report.json --kb <skill>/references/jurisdictions/ru

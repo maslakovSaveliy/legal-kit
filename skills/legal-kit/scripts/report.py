@@ -32,7 +32,7 @@ changes compares the "pack" of the previous report with the pack and select.json
 {"base_from", "base_to", "new", "changed", "removed_from_base", "no_longer_selected", "took_effect"}, or
 {"no_baseline": true} when the previous report has no stamp (stored as the new report's "pack_diff");
 "took_effect" lists requirements with a date after the previous report's "generated" and not after select.json's
-"inputs.today".
+"inputs.today" (left out when "generated" is not a date).
 
 Reads the jurisdiction pack (requirements/*.jsonl, elements.json, BASE.md). Exit codes: 0 ok, 1 verify
 found issues, 2 bad input.
@@ -529,9 +529,9 @@ def evidence_text(row):
     for item in as_list(row.get("evidence")):
         if isinstance(item, dict):
             if item.get("file"):
-                text = "%s:%s" % (item["file"], item["line"]) if item.get("line") else item["file"]
+                text = "%s:%s" % (item["file"], item["line"]) if item.get("line") else as_text(item["file"])
             elif item.get("url"):
-                text = item["url"]
+                text = as_text(item["url"])
             else:
                 continue
             note = item.get("note")
@@ -707,6 +707,8 @@ def extra_sections(report, text):
             out.append("- %s: %s → %s" % (labels["base"], as_text(pack_diff.get("base_from")) or "—",
                                           as_text(pack_diff.get("base_to")) or "—"))
             for key in PACK_DIFF_KEYS:
+                if key == "took_effect" and key not in pack_diff:
+                    continue  # not compared (a report of 0.4.0 or an unknown previous date): claim nothing
                 ids = [as_text(i) for i in as_list(pack_diff.get(key)) if i is not None]
                 out.append("- %s: %s" % (labels[key], ", ".join("`%s`" % i for i in ids) if ids else "—"))
     return out
@@ -890,7 +892,7 @@ def pack_changes(old, requirements, base, applicable, today):
     in_pack = [req for req in hashes if req in requirements]
     ruled_out_before = ruled_out(old)
     before = _kb.parse_date(old.get("generated"))
-    return {
+    result = {
         "base_from": pack.get("base_date"),
         "base_to": base,
         "new": sorted(current - set(hashes)),
@@ -898,9 +900,11 @@ def pack_changes(old, requirements, base, applicable, today):
                           and hashes[req] != _kb.requirement_hash(requirements[req])),
         "removed_from_base": sorted(req for req in hashes if req not in requirements),
         "no_longer_selected": sorted(req for req in in_pack if req not in current and req not in ruled_out_before),
-        "took_effect": sorted(req for req in in_pack if req in current and before is not None and any(
-            before < day <= today for day in _kb.requirement_dates(requirements[req]))),
     }
+    if before is not None:
+        result["took_effect"] = sorted(req for req in in_pack if req in current and any(
+            before < day <= today for day in _kb.requirement_dates(requirements[req])))
+    return result
 
 
 def cmd_stamp(args):

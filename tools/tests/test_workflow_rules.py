@@ -376,13 +376,14 @@ def test_phase_7_and_plan_mode_name_the_stamp_and_the_calendar():
     skill = skill_text()
     phase7 = skill[skill.index("### Phase 7. Report"):skill.index("## Reruns")]
     assert "`scripts/report.py stamp`" in phase7 and "`pack`" in phase7
-    assert phase7.index("report.py stamp") < phase7.index("report.py verify") < phase7.index("report.py render")
+    assert phase7.index("report.py verify") < phase7.index("report.py stamp") < phase7.index("report.py render")
     plan = section(read("plan.md"), "Plan mode")
-    assert plan.index("report.py stamp") < plan.index("report.py verify") < plan.index("report.py calendar")
+    assert plan.index("report.py verify") < plan.index("report.py stamp") < plan.index("report.py calendar")
+    assert "after `verify` exits 0" in section(read("report.md"), "Base stamp and changes")
 
 
 def test_policy_archive_sentence_needs_a_real_archive_page():
-    rule = subsection(read("documents.md"), "Previous editions")
+    rule = subsection(read("documents.md"), "Placeholders")  # it holds on the first draft too
     assert "{{ССЫЛКА_НА_АРХИВ_РЕДАКЦИЙ}}" in rule
     assert "leave the sentence out of the draft and the page" in rule
     template = (SKILL / "references/jurisdictions/ru/templates/politika-obrabotki-pdn/text.md").read_text(encoding="utf-8")
