@@ -6,18 +6,23 @@ Checks between full runs: a quick look at a site, a review of a diff, a check in
 
 ### Modes
 
-- Quick check («быстро глянь сайт», "quick check"): up to five points in the chat about what the pages show. It asks nothing and writes no file, `.legal/` included. Bots and store listings still go to the audit.
+- Quick check («быстро глянь сайт», "quick check"): up to five points in the chat about what the pages show. It asks nothing and writes no file, `.legal/` included. A foreign sign-in is named together with the condition under which the law covers it. Bots and store listings still go to the audit.
 - Review («проверь PR», "legal review of my changes"): what a diff, a branch or a pull request changed on the legal side, with file, line and requirement id. Git is only read, no file is changed, nothing is posted.
 - In a review a lost INN is reported as a fact, not as a breach: the norm about owner details names the name, the address and an e-mail. A lost OGRN or OGRNIP is labelled «норма» only when goods are sold at a distance.
 - The description names all five modes. `SKILL.md` says that the phases are for the audit and the plan.
 
 ### Scripts
 
-- New `scan_diff.py` compares two git states: new, changed and removed forms, features to check, legal pages, files the skill manages, INN and OGRN numbers that are gone. A file that only moved is not reported as new, files under `.gitignore` are not seen, and the index is not touched.
+- New `scan_diff.py` compares two git states: new, changed and removed forms, features to check, legal pages, files the skill manages, INN and OGRN numbers that are gone. A file that only moved is not reported as new, files under `.gitignore` are not seen, and the index is not touched. A counter named in the text of a policy is told from one that runs on its page, and changed files that were not compared are listed in `warnings`.
 - New `guard.py` for the project's CI, copied to `.legal/guard.py` only when the owner asks for it or accepts the suggestion. A missing file of a legal page is exit 1, a changed file is a warning, an absent or damaged `state.json` is exit 2. A difference only in line endings is not a change.
-- `rules.py`: `--json`, `--top N` (what a visitor can see on a page), `--only-features` and `--select -` (stdin). The Markdown output is unchanged.
+- `rules.py`: `--json`, `--top N` (what a visitor can see on a page), `--only-features` and `--select -` (stdin). The Markdown format is unchanged. A `select.json` with wrong inner types is exit 2 with a message, not a traceback.
 - `report.py stamp --select` also stores why the requirements rated `n_a` had been selected (`ruled_out`). `report.py changes` then lists `now_applicable`: requirements that did not apply before and are now selected for a new reason. An answer of the owner that brings no new reason is not seen this way.
 - `report.py render` keeps a title with a line break on one line in «Сначала сделайте» and in `plan.md`.
+
+### Rules
+
+- Four rules are labelled «трактовка» instead of «норма», because the knowledge base calls exactly these statements an interpretation: a policy link or notice at every form, a separate consent to auto-renewal, accepting the offer by a button or a box, a cancel button in the product. `RULES.md` shows the new label after the next run. That a policy is published at all is still a norm.
+- The sample notice of the form rule no longer says that sending a form means agreeing to the policy.
 
 ### Workflow
 

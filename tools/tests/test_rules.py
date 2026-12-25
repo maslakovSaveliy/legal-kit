@@ -482,6 +482,48 @@ def test_rules_top_for_a_landing(tmp_path):
     assert next(r for r in found if r["id"] == "analytics-after-consent")["label"] != "norm"
 
 
+def test_rules_top_names_a_foreign_sign_in_early(tmp_path):
+    data = select_out(every_rule_requirement(), features=LANDING + ("auth.telegram",))
+    found = json_rules(run_real(tmp_path, data, "--top", "8", "--json"))
+    assert [r["id"] for r in found][:4] == ["owner-details-in-footer", "form-policy-link-or-notice",
+                                            "login-methods-allowed", "analytics-after-consent"]
+
+
+def rule_body(rule_id):
+    return (RULES_DIR / (rule_id + ".md")).read_text(encoding="utf-8")
+
+
+# (rule, element that says exactly this): a rule is a norm only when that element is one
+SAID_BY = (
+    ("form-policy-link-or-notice", "soglasie-na-obrabotku-pdn", "А4"),
+    ("subscription-autorenew-consent", "oferta-uslugi-i-podpiska", "В7"),
+    ("offer-accepted-by-explicit-action", "oferta-uslugi-i-podpiska", "А4"),
+    ("subscription-cancel-easy", "oferta-uslugi-i-podpiska", "Г5"),
+    ("paid-addon-not-prechecked", "oferta-uslugi-i-podpiska", "В9"),
+    ("consent-not-bundled-with-offer", "soglasie-na-obrabotku-pdn", "Б2"),
+    ("receipt-contact-before-payment", "publichnaya-oferta-tovary", "В6"),
+    ("price-in-rubles-full-amount", "publichnaya-oferta-tovary", "В1"),
+)
+
+
+@pytest.mark.parametrize("rule_id, template, element", SAID_BY, ids=[r[0] for r in SAID_BY])
+def test_rule_basis_is_that_of_the_element_that_says_it(rule_id, template, element):
+    data = json.loads((KB_DIR / "elements.json").read_text(encoding="utf-8"))
+    method = next(e["method"] for e in data if e["template"] == template and e["id"] == element)
+    assert rules()[rule_id]["basis"] == method
+
+
+def test_rules_index_shows_the_basis_of_every_rule():
+    index = (RULES_DIR / "README.md").read_text(encoding="utf-8")
+    shown = dict(re.findall(r"\]\(([a-z0-9-]+)\.md\) \| ([a-z ]+) \|", index))
+    assert shown == {i: {"platform": "platform rule"}.get(r["basis"], r["basis"]) for i, r in rules().items()}
+
+
+def test_form_rule_shows_a_notice_and_not_an_agreement_to_a_policy():
+    text = rule_body("form-policy-link-or-notice")
+    assert "соглашаетесь" not in text and "/legal/privacy" in text
+
+
 def test_rules_top_skips_what_a_page_cannot_show(tmp_path):
     data = select_out(every_rule_requirement(), features=LANDING)
     everything = {r["id"] for r in json_rules(run_real(tmp_path, data, "--json"))}

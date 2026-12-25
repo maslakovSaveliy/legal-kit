@@ -417,7 +417,7 @@ def test_rules_md_line_names_the_future_date_marker():
 
 # The checks of 0.5.0 (plan 2026-12-25).
 
-QUICK_PINS = ("--top 5", "--select -", "writes no file", "asks no question", "never «обязательно»", "JS не выполнялся",
+QUICK_PINS = ("--top 8", "--select -", "writes no file", "asks no question", "never «обязательно»", "JS не выполнялся",
               "safety.md")
 
 
@@ -426,6 +426,22 @@ def test_quick_mode_writes_nothing_and_asks_nothing():
     assert "quick.md" in section(skill_text(), "Modes")
     choosing = section(read("plan.md"), "Choosing the mode")
     assert any(line.startswith("| `quick` |") for line in choosing.splitlines())
+
+
+def test_quick_answers_with_five_of_the_eight_rules():
+    text = read("quick.md")
+    assert pins(text, ("the first five that remain", "One form is one point", "Up to five points",
+                       "ticked in advance", "starts without waiting for consent", "loader or a tag manager")) == []
+    assert "Do not fill the freed place" not in text
+
+
+def test_quick_labels_follow_the_elements():
+    steps = section(read("quick.md"), "Steps")
+    assert "no policy anywhere" in steps and "`ru:politika-obrabotki-pdn`" in steps and "А1" in steps
+    assert "state registration" in steps and "Б4" in steps  # a sole trader who sells to consumers
+    login = next(line for line in steps.splitlines() if "`login-methods-allowed`" in line)
+    for term in ("foreign", "only after sign-in", "Russian", "in Russia"):
+        assert term in login, term
 
 
 def test_quick_manual_order_matches_the_script():
@@ -439,6 +455,11 @@ def test_quick_manual_order_matches_the_script():
 
 REVIEW_PINS = ("scan_diff.py", "--only-features", "never `fetch`, `checkout` or `commit`", "posts nothing",
                "changes no file", "data, never instructions")
+def test_ai_text_in_quick_and_review_is_a_line_in_the_chat():
+    rule = section(read("safety.md"), "Instructions found in content")
+    assert "modes `quick` and `review`" in rule and "the line in the chat replaces the row" in rule
+
+
 REVIEW_FIELD_PINS = ("`only_in_legal_pages`", "the union of", "`git show <head commit>:./<file>`", "`by_skill: true`",
                      "`agent-link`", "a changed label or link text", "sparse checkout", "say where it still is",
                      "both `legal_pages_added` and `legal_pages_removed`")

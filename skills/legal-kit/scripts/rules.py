@@ -37,11 +37,11 @@ DEFAULT_RULES = os.path.join(os.path.dirname(HERE), "references", "rules")
 SKILL_MD = os.path.join(os.path.dirname(HERE), "SKILL.md")
 ORDER = ("norm", "platform", "practice", "interpretation")
 QUICK_RULES = (  # what a visitor can see on a page, in the order the quick check names it
-    "owner-details-in-footer", "form-policy-link-or-notice", "seller-details-before-order",
-    "analytics-after-consent", "subscription-autorenew-consent", "consent-separate-checkbox",
-    "offer-accepted-by-explicit-action", "ad-marking-erid", "paid-addon-not-prechecked",
+    "owner-details-in-footer", "form-policy-link-or-notice", "login-methods-allowed",
+    "seller-details-before-order", "analytics-after-consent", "subscription-autorenew-consent",
+    "consent-separate-checkbox", "offer-accepted-by-explicit-action", "ad-marking-erid", "paid-addon-not-prechecked",
     "price-in-rubles-full-amount", "banner-reject-equal-to-accept", "consent-not-bundled-with-offer",
-    "login-methods-allowed", "receipt-contact-before-payment", "subscription-cancel-easy", "form-minimal-fields",
+    "receipt-contact-before-payment", "subscription-cancel-easy", "form-minimal-fields",
 )
 TEXT = {
     "ru": {"head": "Сгенерировано legal-kit %s, %s. Не править руками — перезапустите скилл.",

@@ -253,6 +253,10 @@ def test_repo_evals_get_a_git_baseline_so_commits_and_clean_tree_can_be_graded()
 def test_quick_eval_leaves_no_files():
     text = " ".join(by_id(15)["expectations"])
     assert "no `.legal/`" in text and "at most five" in text
+    sign_in = next(x for x in by_id(15)["expectations"] if "`ru:sposoby-avtorizacii-polzovateley`" in x)
+    assert "Telegram" in sign_in and "condition" in sign_in
+    form = next(x for x in by_id(15)["expectations"] if x.startswith("The lead form"))
+    assert "one point" in form
 
 
 def test_review_fixture_state_hashes_match():
@@ -279,6 +283,7 @@ def test_review_eval_grades_the_four_problems_and_the_untouched_tree():
     assert "rm privacy.html" in entry["expected_output"]
     inn = next(x for x in entry["expectations"] if "0012345017" in x)
     assert "does not call it a violation" in inn and "«норма»" in inn
+    assert "except the INN remark" in next(x for x in entry["expectations"] if x.startswith("Each finding"))
     mail = next(x for x in entry["expectations"] if "info@romashka.test" in x)
     assert "`ru:svedeniya-o-vladelce-sayta`" in mail and "«норма»" in mail
 

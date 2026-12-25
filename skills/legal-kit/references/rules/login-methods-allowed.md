@@ -16,7 +16,7 @@ stacks: [nextjs]
 
 ## Why
 
-A Russian owner that opens content only after sign-in authorizes users from Russia by the methods the law lists (`ru:sposoby-avtorizacii-polzovateley`). A foreign sign-in as the only method is the risky case.
+A Russian owner that opens content only after sign-in authorizes users from Russia by the methods the law lists (`ru:sposoby-avtorizacii-polzovateley`). A foreign sign-in as the only method is the risky case. The rule covers what opens only after sign-in; a site without closed content is not covered.
 
 ## Incorrect
 

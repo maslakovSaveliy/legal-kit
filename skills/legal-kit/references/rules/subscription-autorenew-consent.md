@@ -3,7 +3,7 @@ id: subscription-autorenew-consent
 title_ru: "Автопродление — с отдельным согласием и уведомлениями"
 title_en: "Auto-renewal needs its own consent and notices"
 reqs: [ru:avtospisaniya-po-podpiskam]
-basis: norm
+basis: interpretation
 features: [commerce.subscription, commerce.trial, mobile.iap]
 always: false
 products: []
@@ -16,7 +16,7 @@ stacks: [nextjs]
 
 ## Why
 
-Recurring charges need the consumer's consent to them and a way to stop them (`ru:avtospisaniya-po-podpiskam`).
+The law does not ask for a separate consent to auto-renewal or for a notice before a charge: both are a careful reading that lowers the risk of a dispute. What the law does require is that the service accepts the consumer's refusal to use saved payment details and stops charging them (`ru:avtospisaniya-po-podpiskam`).
 
 ## Incorrect
 
