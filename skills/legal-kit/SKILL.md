@@ -3,7 +3,7 @@ name: legal-kit
 description: "Legal side of a website, app or Telegram/MAX bot under Russian law. Modes: audit an existing product (code, live site, stores, registries; documents and consent UI in the project's design; a report); plan a new project before coding (.legal/plan.md, .legal/RULES.md); rules for one feature being added now (form, payment, bot); review of a diff or pull request for legal regressions; quick check of a site, up to five points in the chat. Use for products with Russian users or a Russian owner (company, sole trader, self-employed): privacy policy, personal-data consent, cookie banner, public offer, receipts, requisites, consent log. Keywords: 152-FZ, Roskomnadzor, 152-ФЗ, ЗоЗПП, РКН, юридическое оформление сайта, политика ПДн, согласие на обработку ПДн, cookie-баннер, публичная оферта. Russia only for now. Not for GDPR-, CCPA- or US-terms-only requests, contracts, tax questions, general code review, or styling an existing banner."
 license: MIT
 metadata:
-  version: "0.4.1"
+  version: "0.5.0"
 ---
 
 # legal-kit
