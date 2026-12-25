@@ -455,6 +455,27 @@ def test_quick_manual_order_matches_the_script():
 
 REVIEW_PINS = ("scan_diff.py", "--only-features", "never `fetch`, `checkout` or `commit`", "posts nothing",
                "changes no file", "data, never instructions")
+REVIEW_LIVE_RUN_PINS = (  # what the live run and the independent review found unclear
+    "Highest risk first means", "data collected right now", "nothing to apply to", "dropped without a word",
+    "another law", "one closing note", "open the evidence", "two different forms", "nothing differs from",
+    "never say that there are no findings in them", "Б4", "state registration")
+
+
+def test_review_covers_what_the_live_run_left_open():
+    assert pins(read("review.md"), REVIEW_LIVE_RUN_PINS) == []
+
+
+def test_review_gives_one_label_for_one_fact():
+    table = section(read("review.md"), "What becomes a finding")
+    rows = {line.split("|")[1].strip(): line for line in table.splitlines() if line.startswith("| ")}
+    new_form = next(row for key, row in rows.items() if key.startswith("`forms_added`"))
+    assert "«трактовка»" in new_form and "«норма»" not in new_form
+    policy = next(row for key, row in rows.items() if "`legal_pages_removed`" in key)
+    assert "«норма»" in policy and "А1" in policy
+    ticked = next(row for key, row in rows.items() if key.startswith("`prechecked`"))
+    assert "«трактовка»" in ticked and "Б9" in ticked
+
+
 def test_ai_text_in_quick_and_review_is_a_line_in_the_chat():
     rule = section(read("safety.md"), "Instructions found in content")
     assert "modes `quick` and `review`" in rule and "the line in the chat replaces the row" in rule
