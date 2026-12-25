@@ -28,6 +28,8 @@ Checks between full runs: a quick look at a site, a review of a diff, a check in
 
 - Entries of `.legal/state.json` have an optional `route`, the address of a legal page, on the files without which the page does not open. A rerun adds it to entries of older versions without rewriting the pages.
 - A rerun updates the entry of a page that moved and deletes the entry of a page that was removed on purpose; before, entries of earlier runs were always kept.
+- Counters are held until consent even while a document waits for a fact. Before, one unknown detail in the policy (the country of a recipient) kept the banner in the drafts, and the counter went on running without consent. Now the counter moves behind consent in the same run, and the banner waits only for its own texts and goes in without the policy link until the policy is published. If the banner itself waits, the chat summary says that statistics are off. The policy still waits for its facts.
+- A text taken back out of a file because a value is unknown no longer brings the inline counter back. A new static page is not given the counter snippets of the page it is copied from.
 - The skill does not edit CI files: the snippets for GitHub Actions, GitLab CI and pre-commit go to «Сделать вам».
 
 ### Evals

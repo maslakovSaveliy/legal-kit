@@ -101,6 +101,18 @@ When counters or SDKs exist and `decisions.block_counters` is `true`:
 - add a footer link or a settings entry that reopens the choice;
 - promotional channels (marketing push, e-mails) wait for marketing consent when the requirement records ask for it; the OS notification permission is not that consent.
 
+The gate waits for no document: with `apply_changes` and `block_counters` both `true` the counters move behind consent in this run, whatever is still unknown. Never leave a counter running because a document waits.
+
+| What | Waits for |
+|---|---|
+| counter and SDK starts moved into the loader or wrapper | nothing |
+| banner with its settings | only its own texts: the banner, the switches and the analytics consent text they rest on have no unresolved `{{…}}` |
+| cookie notice page | its own unresolved placeholders |
+| link that reopens the choice | the banner |
+
+- Links to pages that wait: on a site that has no policy page yet, the policy link is left out of the banner, the analytics consent text and the cookie notice together with the words that refer to it; a link to a cookie notice that waits is left out the same way. A link never leads to a missing page. «Сделать вам» names the links to add once the pages are published.
+- When the banner itself has to wait, the loader goes in without the banner: nobody can consent yet, so the counter collects nothing until the banner is published. Say so in «Сделать вам» with the values the banner waits for, and in the [chat summary](report.md#chat-summary).
+
 Holding counters until consent is engineering practice, not a norm: its report row has `basis` `practice` and level `recommended` or `interpretation`. When `block_counters` is `false`, leave the counters as they are and report the owner's decision.
 
 ## Consent log
@@ -209,7 +221,7 @@ Install it only when the owner asked or accepted: the prompt asks for a check in
 
 1. Run the project's own checks from the stack guide's Verify section that can run as the project stands: typecheck, lint, build, tests, with the lockfile's package manager. Install nothing: no package manager install, no `npx` download (`npx --no-install`), no `pub get`, no `pod install`. Project tests that need a database run only when its configured host is local (`localhost`, `127.0.0.1`, `::1` or a local socket); otherwise they are not run and `not_checked` says so. When dependencies are not installed, add «build not run: dependencies not installed» and the install command (for example `npm ci`) to `not_checked`.
 2. Fix every failure the edits caused. A failure that existed before the run is reported, not "fixed" by unrelated changes.
-3. Run `scripts/check_docs.py` with the drafts and, each after its own `--public`, every page and project file the run created or edited outside `.legal/` plus the paste artifacts ([documents.md](documents.md#check-the-drafts)); it must exit 0. Fill a blocking placeholder from `answers.json`, turn a runtime one into the project's interpolation; if the value is unknown, undo this run's change to that file, keep the draft and add a «Сделать вам» item.
+3. Run `scripts/check_docs.py` with the drafts and, each after its own `--public`, every page and project file the run created or edited outside `.legal/` plus the paste artifacts ([documents.md](documents.md#check-the-drafts)); it must exit 0. Fill a blocking placeholder from `answers.json`, turn a runtime one into the project's interpolation; if the value is unknown, take the text that needs it back out of that file (a page built only from it is not created), keep the draft and add a «Сделать вам» item. Taking a text out never brings back a counter the run moved behind consent.
 4. Repeat the Detect grep: counter calls appear only inside the gated loader. With a dev server and a browser, load the page with empty storage and confirm no request to counter hosts before Accept.
 5. Show `git status` and `git diff --stat`; leave everything uncommitted.
 

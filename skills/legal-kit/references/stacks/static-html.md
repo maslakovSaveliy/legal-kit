@@ -14,7 +14,7 @@ Contents: [Detect](#detect) | [Legal pages](#legal-pages) | [Consent checkbox in
 
 ## Legal pages
 - Existing route takes priority: search first (`grep -rliE "privacy|policy|oferta|offer|terms" --include=*.html --include=*.md --include=*.astro .`, footer links, sitemap) and update that page; never create a duplicate policy page. Only when none exists use `/legal/{privacy,offer,refund,requisites}` (slugs from the documents step).
-- Plain HTML: new files `legal/<slug>.html`. If existing pages use clean URLs (`about/index.html`), use `legal/<slug>/index.html`. Copy the full page chrome from an existing content page: `<head>` (meta, CSS links, favicon, canonical pattern), header, footer, scripts. Mind relative asset paths in a subfolder (`../css/style.css`) unless siblings use root-absolute paths.
+- Plain HTML: new files `legal/<slug>.html`. If existing pages use clean URLs (`about/index.html`), use `legal/<slug>/index.html`. Copy the full page chrome from an existing content page: `<head>` (meta, CSS links, favicon, canonical pattern), header, footer, scripts, but without counter snippets, their `<noscript>` pixels and `preconnect` hints: when the counters are held, the page gets `consent.js` instead ([Analytics gated by consent](#analytics-gated-by-consent)). Mind relative asset paths in a subfolder (`../css/style.css`) unless siblings use root-absolute paths.
 - Put the document text from the documents step (convert Markdown to HTML by hand or with a one-off script) inside the page's main content container.
 - Generators: Astro `src/pages/legal/<slug>.astro` using the existing layout; Eleventy/Jekyll `legal/<slug>.md` with `layout:` front matter; Hugo `content/legal/<slug>.md` with the site's `type`. Keep their front matter conventions (title, description, permalink).
 - Add the pages to `sitemap.xml` (or the generator's sitemap config) when one exists. Do not add `noindex`.
@@ -147,6 +147,7 @@ Take the IDs and the Metrica init options from the removed snippets. `consent.js
 </div>
 ```
 - Accept all sets `analytics` and `marketing`; Reject sets neither; the Settings view has two separate toggles, unchecked by default, and Save. Accept all and Reject use the same button class and size. Bump `data-version` when the texts change so the banner returns.
+- Leave the policy `<a>` and the words around it out while the policy page is not published ([ui-integration.md](../workflow/ui-integration.md#counters-and-the-banner)). `consent.js` works without the banner markup: it then starts nothing, so it can go in first.
 
 ## Consent log (existing backend only)
 - Static sites have no database. NEVER introduce a new database, BaaS or serverless function for this. Report the gap: consents live only in the visitor's browser; form notifications carry `consent_pd`, `consent_version` and a UTC time, which is a per-submission trace, not a complete log.

@@ -3,6 +3,10 @@
 Each test pins one sentence-level rule; the wording may change, the pinned terms may not.
 """
 
+import json
+import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -620,3 +624,60 @@ def test_skill_intro_and_workflow_agree_with_five_modes():
     assert "five modes" in intro and "One run sets up" not in intro
     assert len([l for l in section(skill, "Modes").splitlines() if l.startswith("- **")]) == 5
     assert "The phases are for the audit and the plan" in section(skill, "Workflow")
+
+
+def test_counter_gate_waits_for_no_document():
+    rule = section(read("ui-integration.md"), "Counters and the banner")
+    assert "The gate waits for no document" in rule
+    assert "Never leave a counter running because a document waits" in rule
+    assert "the loader goes in without the banner" in rule and "collects nothing until the banner" in rule
+    phase6 = skill_text()[skill_text().index("### Phase 6. Integration"):skill_text().index("### Phase 7. Report")]
+    assert "counters go behind consent in this run even while the policy or the banner waits" in phase6
+
+
+def test_banner_waits_only_for_its_own_texts():
+    rule = section(read("ui-integration.md"), "Counters and the banner")
+    assert "only its own texts" in rule and "the policy link is left out" in rule
+    drafts = subsection(read("documents.md"), "Drafts and public pages")
+    assert "keeps these texts waiting with the policy" not in drafts
+    assert "the form texts (a notice, a consent checkbox) wait with the policy" in drafts
+    assert "ui-integration.md#counters-and-the-banner" in drafts
+
+
+def test_removing_an_unresolved_text_never_brings_a_counter_back():
+    verify = section(read("ui-integration.md"), "Verify")
+    assert "never brings back a counter" in verify and "undo this run's change to that file" not in verify
+
+
+def test_owner_is_told_when_statistics_are_off():
+    assert "statistics are not collected until the banner is published" in section(read("report.md"), "Chat summary")
+    assert "«Сделать вам»" in section(read("ui-integration.md"), "Counters and the banner")
+
+
+def test_page_chrome_is_copied_without_counters():
+    static = (SKILL / "references" / "stacks" / "static-html.md").read_text(encoding="utf-8")
+    pages = section(static, "Legal pages")
+    assert "without counter snippets" in pages and "`<noscript>`" in pages and "`preconnect`" in pages
+    assert "while the policy page is not published" in section(static, "Consent banner")
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+@pytest.mark.parametrize("stored, loaded", [(None, []), ({"analytics": False}, []),
+                                            ({"analytics": True}, ["https://mc.yandex.ru/metrika/tag.js"])])
+def test_static_loader_without_a_banner(tmp_path, stored, loaded):
+    static = (SKILL / "references" / "stacks" / "static-html.md").read_text(encoding="utf-8")
+    code = re.search(r"`consent\.js`:\n```js\n(.*?)\n```", static, re.S).group(1)
+    value = None if stored is None else json.dumps(dict(stored, v="1", marketing=False))
+    harness = """
+const loaded = [], store = %s;
+global.window = global;
+global.localStorage = { getItem: () => store, setItem() {}, removeItem() {} };
+global.document = { currentScript: { dataset: { version: '1', ym: '12345678' } }, readyState: 'complete',
+  getElementById: () => null, querySelector: () => null, addEventListener() {}, createElement: () => ({}),
+  head: { appendChild: s => loaded.push(s.src) } };
+""" % json.dumps(value)
+    script = tmp_path / "run.js"
+    script.write_text(harness + code + "\nconsole.log(JSON.stringify(loaded));\n", encoding="utf-8")
+    out = subprocess.run(["node", str(script)], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    assert json.loads(out.stdout) == loaded

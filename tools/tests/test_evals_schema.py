@@ -1201,3 +1201,11 @@ def test_check_run_leaves_select_out_without_select_json(tmp_path):
     scripts = make_scripts(tmp_path)
     assert run_check(make_run(tmp_path, drafts=False), scripts=scripts).returncode == 0
     assert "--select" not in json.loads((tmp_path / "verify-argv.json").read_text())
+
+
+def test_landing_eval_holds_the_counter_even_when_the_policy_waits():
+    landing = next(e for e in load_json(EVALS / "evals.json")["evals"] if e["id"] == 1)
+    gating = next(x for x in landing["expectations"] if x.startswith("Counter gating:"))
+    assert "even when the policy waits in the drafts" in gating and "no link to a missing page" in gating
+    policy = next(x for x in landing["expectations"] if "`ru:politika-obrabotki-pdn` with evidence" in x)
+    assert "stays in the drafts" in policy and "«Сделать вам»" in policy
