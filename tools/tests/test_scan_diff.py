@@ -685,10 +685,16 @@ def git_files(folder):
 
 def test_diff_writes_nothing_with_a_split_index(tmp_path):
     repo = Repo(tmp_path, {"index.html": page(), "a.html": page()})
+    repo.git("config", "splitIndex.maxPercentChange", "100")
     repo.git("update-index", "--split-index")
+    repo.write({"new%d.html" % i: page() for i in range(4)})
+    repo.git("add", "-A")
+    # from here on the next write of the index, a copy included, puts a new shared part into .git
+    repo.git("config", "splitIndex.maxPercentChange", "20")
     os.utime(repo.root / "a.html", (1, 1))
     before = git_files(repo.root / ".git")
-    repo.diff()
+    assert any(name.startswith("sharedindex.") for name in before)
+    assert len(repo.diff()["files"]["added"]) == 4
     assert git_files(repo.root / ".git") == before
 
 
