@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-25
+
 Checks between full runs: a quick look at a site, a review of a diff, a check in CI.
 
 ### Modes
