@@ -4,11 +4,11 @@
     report.py verify R --kb K [--sources S] [--answers A] [--today D]
     report.py render R [--kb K] [--lang ru|en]
     report.py calendar R [--kb K]
-    report.py stamp R [--kb K]
+    report.py stamp R [--kb K] [--select S]
     report.py changes OLD [--kb K] --select S
 
 Report shape: {"version": 1, "generated": "...", "lang": "ru|en", "product": {...},
-"mode": "repo+prod|prod-only|repo-only", "rows": [...], "registries": [{name, status, url, note}],
+"mode": "repo+prod|prod-only|repo-only|plan", "rows": [...], "registries": [{name, status, url, note}],
 "not_checked": [...], "owner_checklist": [...] (optional)}. All keys but lang and owner_checklist are
 required. A row has req, title, status, evidence, norm, level, confidence,
 effective_from, source, sources, bucket, element ("<template>:<id>" or null) and basis. Evidence is a list
@@ -28,11 +28,14 @@ render prints Markdown (sections by bucket, rows grouped by requirement directio
 calendar prints an iCalendar file (RFC 5545) with one all-day event per roadmap requirement and date: the row's
 effective_from, or with a null one the requirement's dates after "generated"; nothing when there is no event.
 stamp prints {"base_date", "hashes": {req: hash}} for the rows' requirements (stored as the report's "pack");
+with --select it adds "ruled_out": {req: reasons}, the select.json reasons of every requirement whose rows are all n_a
+([] when it was not selected);
 changes compares the "pack" of the previous report with the pack and select.json and prints
 {"base_from", "base_to", "new", "changed", "removed_from_base", "no_longer_selected", "took_effect"}, or
 {"no_baseline": true} when the previous report has no stamp (stored as the new report's "pack_diff");
 "took_effect" lists requirements with a date after the previous report's "generated" and not after select.json's
-"inputs.today" (left out when "generated" is not a date).
+"inputs.today" (left out when "generated" is not a date). "now_applicable" lists requirements of "ruled_out" that are
+selected now for a reason they did not have then (left out when the stamp has no "ruled_out").
 
 Reads the jurisdiction pack (requirements/*.jsonl, elements.json, BASE.md). Exit codes: 0 ok, 1 verify
 found issues, 2 bad input.
@@ -49,6 +52,7 @@ import _kb  # noqa: E402  (must come first: it protects the stdlib `select` modu
 
 import argparse  # noqa: E402
 import hashlib  # noqa: E402
+import re  # noqa: E402
 from datetime import date, timedelta  # noqa: E402
 
 ENUMS = {
@@ -86,6 +90,13 @@ def load_report(path):
     data = _kb.load_json(path)
     if not isinstance(data, dict) or not isinstance(data.get("rows"), list):
         raise _kb.KbError("%s must be an object with a \"rows\" list" % path)
+    return data
+
+
+def load_select(path):
+    data = _kb.load_json(path)
+    if not isinstance(data, dict) or not isinstance(data.get("applicable"), list):
+        raise _kb.KbError("%s: no applicable list (select.py output expected)" % path)
     return data
 
 
@@ -375,10 +386,7 @@ def cmd_verify(args):
     sectoral_ids = confirmed_sectoral_ids(args.answers, args.kb) if args.answers else None
     select_why = None
     if args.select:
-        data = _kb.load_json(args.select)
-        applicable = data.get("applicable") if isinstance(data, dict) else None
-        if not isinstance(applicable, list):
-            raise _kb.KbError("%s: no applicable list (select.py output expected)" % args.select)
+        applicable = load_select(args.select)["applicable"]
         select_why = {i.get("id"): list(i.get("why") or []) for i in applicable if isinstance(i, dict)}
     issues = verify_top(report)
     for index, row in enumerate(report["rows"]):
@@ -431,7 +439,9 @@ TEXT = {
         "checklist": "Запрос документов",
         "changed_title": "Изменилось с прошлого прогона",
         "no_baseline": "Сравнивать не с чем: в прошлом отчёте нет отметки базы.",
-        "pack_labels": {"base": "База", "new": "Новые требования", "changed": "Изменились по существу",
+        "pack_labels": {"base": "База", "new": "Новые требования",
+                        "now_applicable": "Раньше не относились к продукту, теперь выбраны по новой причине",
+                        "changed": "Изменились по существу",
                         "removed_from_base": "Убраны из базы", "no_longer_selected": "Больше не относятся к продукту",
                         "took_effect": "Вступили в силу полностью или частично"},
         "do_first": "Сначала сделайте", "not_applicable": "Не относится к продукту", "n_a_summary": "Требований: %d",
@@ -468,7 +478,9 @@ TEXT = {
         "checklist": "Documents to provide",
         "changed_title": "Changed since the last run",
         "no_baseline": "Nothing to compare: the previous report has no base stamp.",
-        "pack_labels": {"base": "Base", "new": "New requirements", "changed": "Changed in substance",
+        "pack_labels": {"base": "Base", "new": "New requirements",
+                        "now_applicable": "Did not apply before, now selected for a new reason",
+                        "changed": "Changed in substance",
                         "removed_from_base": "Removed from the base", "no_longer_selected": "No longer apply to the product",
                         "took_effect": "Took effect in full or in part"},
         "do_first": "Do first", "not_applicable": "Not applicable to the product", "n_a_summary": "Requirements: %d",
@@ -578,7 +590,7 @@ def priority_rows(rows, requirements, limit=5):
 
 
 def row_title(row):
-    title = as_text(row.get("title")) or "—"
+    title = re.sub(r"\s*[\r\n]\s*", " ", as_text(row.get("title"))) or "—"  # a line break would end the list item
     if isinstance(row.get("req"), str) and row["req"]:
         title += " (`%s`)" % row["req"]
     return title
@@ -707,24 +719,21 @@ def extra_sections(report, text):
             out.append("- %s: %s → %s" % (labels["base"], as_text(pack_diff.get("base_from")) or "—",
                                           as_text(pack_diff.get("base_to")) or "—"))
             for key in PACK_DIFF_KEYS:
-                if key == "took_effect" and key not in pack_diff:
-                    continue  # not compared (a report of 0.4.0 or an unknown previous date): claim nothing
+                if key in ("took_effect", "now_applicable") and key not in pack_diff:
+                    continue  # not compared (an older report or an unknown previous date): claim nothing
                 ids = [as_text(i) for i in as_list(pack_diff.get(key)) if i is not None]
                 out.append("- %s: %s" % (labels[key], ", ".join("`%s`" % i for i in ids) if ids else "—"))
     return out
 
 
 def plan_item(row, text):
-    title = as_text(row.get("title")) or "—"
-    if isinstance(row.get("req"), str) and row["req"]:
-        title += " (`%s`)" % row["req"]
     basis = row.get("basis")
     if row.get("level") not in OBLIGATION_LEVELS and basis not in ("practice", "platform"):
         basis = "interpretation"  # a soft row is never shown as a norm
     parts = [label(text["level"], row.get("level")), label(text["basis"], basis)]
     if row.get("bucket") == "roadmap" and row.get("effective_from"):
         parts.append("%s %s" % (text["from"], row["effective_from"]))
-    return "- %s — %s" % (title, "; ".join(p for p in parts if p))
+    return "- %s — %s" % (row_title(row), "; ".join(p for p in parts if p))
 
 
 def render_plan(report, requirements, base, lang):
@@ -859,17 +868,28 @@ def cmd_calendar(args):
 # stamp and changes
 # --------------------------------------------------------------------------
 
-PACK_DIFF_KEYS = ("new", "changed", "took_effect", "removed_from_base", "no_longer_selected")
+PACK_DIFF_KEYS = ("new", "now_applicable", "changed", "took_effect", "removed_from_base", "no_longer_selected")
 
 
-def stamp(report, requirements, base):
-    """{"base_date", "hashes"}: the hash of every pack requirement the report's rows name."""
+def selection_reasons(applicable):
+    """{requirement id: its reasons} of the applicable list of select.json."""
+    return {item["id"]: [why for why in as_list(item.get("why")) if isinstance(why, str)]
+            for item in applicable if isinstance(item, dict) and isinstance(item.get("id"), str)}
+
+
+def stamp(report, requirements, base, applicable=None):
+    """{"base_date", "hashes"}: the hash of every pack requirement the report's rows name; with the applicable list
+    of the run's select.json also "ruled_out": why the requirements whose rows are all n_a had been selected."""
     hashes = {}
     for row in report.get("rows") or []:
         req = row.get("req") if isinstance(row, dict) else None
         if isinstance(req, str) and isinstance(requirements.get(req), dict):
             hashes[req] = _kb.requirement_hash(requirements[req])
-    return {"base_date": base, "hashes": dict(sorted(hashes.items()))}
+    result = {"base_date": base, "hashes": dict(sorted(hashes.items()))}
+    if applicable is not None:
+        reasons = selection_reasons(applicable)
+        result["ruled_out"] = {req: reasons.get(req, []) for req in sorted(ruled_out(report)) if req in hashes}
+    return result
 
 
 def ruled_out(report):
@@ -888,7 +908,8 @@ def pack_changes(old, requirements, base, applicable, today):
     hashes = pack.get("hashes") if isinstance(pack, dict) else None
     if not isinstance(hashes, dict):
         return {"no_baseline": True}
-    current = {item["id"] for item in applicable if isinstance(item, dict) and isinstance(item.get("id"), str)}
+    reasons = selection_reasons(applicable)
+    current = set(reasons)
     in_pack = [req for req in hashes if req in requirements]
     ruled_out_before = ruled_out(old)
     before = _kb.parse_date(old.get("generated"))
@@ -904,12 +925,16 @@ def pack_changes(old, requirements, base, applicable, today):
     if before is not None:
         result["took_effect"] = sorted(req for req in in_pack if req in current and any(
             before < day <= today for day in _kb.requirement_dates(requirements[req])))
+    if isinstance(pack.get("ruled_out"), dict):
+        result["now_applicable"] = sorted(req for req, known in pack["ruled_out"].items() if req in current
+                                          and isinstance(known, list) and any(w not in known for w in reasons[req]))
     return result
 
 
 def cmd_stamp(args):
     report = load_report(args.report)
-    _kb.emit(stamp(report, _kb.load_requirements(args.kb), _kb.base_date(args.kb)))
+    applicable = load_select(args.select)["applicable"] if args.select else None
+    _kb.emit(stamp(report, _kb.load_requirements(args.kb), _kb.base_date(args.kb), applicable))
     return 0
 
 
@@ -917,13 +942,11 @@ def cmd_changes(args):
     old = _kb.load_json(args.old)
     if not isinstance(old, dict):
         raise _kb.KbError("%s must hold the previous report object" % args.old)
-    data = _kb.load_json(args.select)
-    applicable = data.get("applicable") if isinstance(data, dict) else None
-    if not isinstance(applicable, list):
-        raise _kb.KbError("%s: no applicable list (select.py output expected)" % args.select)
+    data = load_select(args.select)
     inputs = data.get("inputs") if isinstance(data.get("inputs"), dict) else {}
     today = _kb.parse_date(inputs.get("today")) or date.today()
-    _kb.emit(pack_changes(old, _kb.load_requirements(args.kb), _kb.base_date(args.kb), applicable, today))
+    _kb.emit(pack_changes(old, _kb.load_requirements(args.kb), _kb.base_date(args.kb), data["applicable"],
+                          today))
     return 0
 
 
@@ -965,6 +988,8 @@ def build_parser():
                                                 "(the report's \"pack\")")
     stamp_parser.add_argument("report")
     stamp_parser.add_argument("--kb", default=_kb.DEFAULT_KB, help="jurisdiction pack directory (default: bundled ru)")
+    stamp_parser.add_argument("--select", help=".legal/evidence/select.json of this run: also keeps why the "
+                                               "requirements rated n_a had been selected")
     stamp_parser.set_defaults(run=cmd_stamp)
     changes_parser = sub.add_parser("changes", help="compare the previous report's \"pack\" with the pack and "
                                                     "select.json (the report's \"pack_diff\")")

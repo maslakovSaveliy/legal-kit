@@ -143,6 +143,23 @@ def test_skill_description_limits():
     assert re.search("[A-Za-z]{3,}", description), "description needs English words"
 
 
+def test_description_names_every_mode():
+    front, _ = load_skill()
+    for mode in ("audit", "plan", "feature", "review", "quick check"):
+        assert re.search(r"\b%s\b" % mode, front["description"]), mode
+
+
+def test_readme_describes_every_mode_in_both_languages():
+    russian, english = (ROOT / "README.md").read_text(encoding="utf-8").split("\n## English\n")
+    for text, heading, modes in (
+            (russian, "### Пять режимов", ("Аудит", "План", "Фича", "Проверка изменений", "Быстрая проверка")),
+            (english, "### Five modes", ("Audit", "Plan", "Feature", "Review", "Quick check"))):
+        block = text.split(heading + "\n", 1)[1].split("\n### ", 1)[0]
+        assert [mode for mode in modes if "- **" + mode not in block] == []
+        for name in ("`.legal/guard.py`", "`scan_diff.py`", "`guard.py`"):
+            assert name in text, name
+
+
 def test_skill_body_is_short():
     _, body = load_skill()
     assert len(body) < MAX_SKILL_BODY_LINES

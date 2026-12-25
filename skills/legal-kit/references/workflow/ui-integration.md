@@ -12,6 +12,7 @@
 - [Footer and requisites](#footer-and-requisites)
 - [i18n](#i18n)
 - [Reruns and state.json](#reruns-and-statejson)
+- [Guard in CI](#guard-in-ci)
 - [Verify](#verify)
 - [No repo or a no-code site](#no-repo-or-a-no-code-site)
 - [Without python3](#without-python3)
@@ -100,6 +101,18 @@ When counters or SDKs exist and `decisions.block_counters` is `true`:
 - add a footer link or a settings entry that reopens the choice;
 - promotional channels (marketing push, e-mails) wait for marketing consent when the requirement records ask for it; the OS notification permission is not that consent.
 
+The gate waits for no document: with `apply_changes` and `block_counters` both `true` the counters move behind consent in this run, whatever is still unknown. Never leave a counter running because a document waits.
+
+| What | Waits for |
+|---|---|
+| counter and SDK starts moved into the loader or wrapper | nothing |
+| banner with its settings | only its own texts: the banner, the switches and the analytics consent text they rest on have no unresolved `{{…}}` |
+| cookie notice page | the banner, whose settings it describes, and its own unresolved `{{…}}` |
+| link that reopens the choice | the banner |
+
+- Links to pages that wait: on a site that has no policy page yet, the policy link is left out of the banner, the analytics consent text and the cookie notice together with the words that refer to it; a link to a cookie notice that waits is left out the same way. A link never leads to a missing page. «Сделать вам» names the links to add once the pages are published.
+- When the banner itself has to wait, the loader goes in without the banner: nobody can consent yet, so the counter collects nothing until the banner is published. Say so in «Сделать вам» with the values the banner waits for, and in the [chat summary](report.md#chat-summary).
+
 Holding counters until consent is engineering practice, not a norm: its report row has `basis` `practice` and level `recommended` or `interpretation`. When `block_counters` is `false`, leave the counters as they are and report the owner's decision.
 
 ## Consent log
@@ -138,7 +151,9 @@ Holding counters until consent is engineering practice, not a norm: its report r
 
 ## Reruns and state.json
 
-`.legal/state.json` is `{"managed": [{"path", "sha256", "kind"}]}`, one entry per path created or edited by the skill, with the sha256 of its final content.
+`.legal/state.json` is `{"managed": [{"path", "sha256", "kind", "route"}]}`, one entry per path created or edited by the skill, with the sha256 of its final content.
+
+`route` is optional: the address of the public legal page as a visitor opens it, for example `"/legal/privacy"` (`"/privacy.html"` on a static site; with locales, the address in the default one). Set it on every file without which that page does not open, that is the route file and the file with its content, and on nothing else: not on a layout, a component, a service or a form. A page the skill only edited gets it too. [guard.py](#guard-in-ci) fails only on these files.
 
 | `kind` | Files |
 |---|---|
@@ -149,6 +164,7 @@ Holding counters until consent is engineering practice, not a norm: its report r
 | `rules` | `.legal/RULES.md` ([plan.md](plan.md#rulesmd)) |
 | `agent-link` | the one link line in `CLAUDE.md` or `AGENTS.md`, or `.cursor/rules/legal-kit.mdc` ([plan.md](plan.md#link-for-the-coding-agent)) |
 | `consent-log` | log model, migration, service, endpoint |
+| `guard` | `.legal/guard.py` ([Guard in CI](#guard-in-ci)) |
 
 Catalogs and other shared files take the kind of their main change. On a rerun:
 
@@ -156,14 +172,56 @@ Catalogs and other shared files take the kind of their main change. On a rerun:
 - a different sha256 means someone edited it: leave it untouched and list it, with the difference, in the report («Сделать вам»);
 - before changing the text of a managed `page` whose sha256 matches, copy the published edition to `.legal/archive/<doc>/` ([documents.md](documents.md#previous-editions));
 - before inserting a checkbox, banner, footer block, route or log model, look for one that already exists (by path in `state.json` and by searching the code) and update it instead;
+- an entry written by an older version has no `route`: add it for the pages the skill manages, in `state.json` only, without rewriting the page and without refreshing the sha256 of a file someone edited;
+- an entry whose file is gone: the page moved, so give the entry its new path and `route`; nothing that applies needs the file any more, or the owner says it was removed on purpose, so delete the entry; otherwise the page is missing, so build it again under the [Gate](#gate), or keep the entry and add a «Сделать вам» item;
 - a rerun with nothing new changes no project file; only the dated report is rewritten;
-- keep one entry per path, refresh each sha256 after the last edit (`shasum -a 256 <file>` or `sha256sum <file>`), and keep entries of earlier runs.
+- keep one entry per path, refresh each sha256 after the last edit (`shasum -a 256 <file>` or `sha256sum <file>`), and keep entries of earlier runs whose files exist.
+
+## Guard in CI
+
+`scripts/guard.py` checks in the project's own CI that the files of the legal pages are still there. It needs only Python 3 and the committed `.legal/state.json`; a missing page fails the build (exit 1), a changed text or another missing file only warns, a missing or damaged `state.json` is exit 2.
+
+Install it only when the owner asked or accepted: the prompt asks for a check in CI, or `decisions.accepted_suggestions` holds «Проверка в CI, что юридические страницы на месте». A run with nobody to answer and no such request does not install it. Offer it among the suggestions ([plan.md](plan.md#suggestions-after-the-run)) when the project is in git and at least one entry has a `route`; never ask about it separately.
+
+1. Copy `<skill>/scripts/guard.py` to `.legal/guard.py` unchanged and record it in `state.json` with kind `guard`, without a `route`. On a rerun it is updated like every managed file: replaced when its sha256 matches, otherwise left and listed.
+2. When `state.json` is final, run `python3 .legal/guard.py`. It must exit 0 without warnings, except about files the owner changed.
+3. The skill never edits the project's CI files. Put the snippet for the CI the project uses (all three when it shows none) into «Сделать вам»:
+
+   GitHub Actions, a step after `actions/checkout`:
+
+   ```yaml
+   - run: python3 .legal/guard.py
+   ```
+
+   GitLab CI:
+
+   ```yaml
+   legal-pages:
+     image: python:3-alpine
+     script:
+       - python3 .legal/guard.py
+   ```
+
+   pre-commit, under `repos:` in `.pre-commit-config.yaml`:
+
+   ```yaml
+   - repo: local
+     hooks:
+       - id: legal-pages
+         name: legal pages are in place
+         entry: python3 .legal/guard.py
+         language: system
+         pass_filenames: false
+         always_run: true
+   ```
+
+4. In the same item: commit `.legal/state.json` and `.legal/guard.py`, without them the check cannot run in CI. When `git check-ignore -v .legal/state.json .legal/guard.py` prints a line, name that rule and say that it has to go or get an exception; the skill does not change the project's `.gitignore`.
 
 ## Verify
 
 1. Run the project's own checks from the stack guide's Verify section that can run as the project stands: typecheck, lint, build, tests, with the lockfile's package manager. Install nothing: no package manager install, no `npx` download (`npx --no-install`), no `pub get`, no `pod install`. Project tests that need a database run only when its configured host is local (`localhost`, `127.0.0.1`, `::1` or a local socket); otherwise they are not run and `not_checked` says so. When dependencies are not installed, add «build not run: dependencies not installed» and the install command (for example `npm ci`) to `not_checked`.
 2. Fix every failure the edits caused. A failure that existed before the run is reported, not "fixed" by unrelated changes.
-3. Run `scripts/check_docs.py` with the drafts and, each after its own `--public`, every page and project file the run created or edited outside `.legal/` plus the paste artifacts ([documents.md](documents.md#check-the-drafts)); it must exit 0. Fill a blocking placeholder from `answers.json`, turn a runtime one into the project's interpolation; if the value is unknown, undo this run's change to that file, keep the draft and add a «Сделать вам» item.
+3. Run `scripts/check_docs.py` with the drafts and, each after its own `--public`, every page and project file the run created or edited outside `.legal/` plus the paste artifacts ([documents.md](documents.md#check-the-drafts)); it must exit 0. Fill a blocking placeholder from `answers.json`, turn a runtime one into the project's interpolation; if the value is unknown, take the text that needs it back out of that file (a page built only from it is not created), keep the draft and add a «Сделать вам» item. Taking a text out never brings back a counter the run moved behind consent.
 4. Repeat the Detect grep: counter calls appear only inside the gated loader. With a dev server and a browser, load the page with empty storage and confirm no request to counter hosts before Accept.
 5. Show `git status` and `git diff --stat`; leave everything uncommitted.
 
@@ -177,4 +235,4 @@ Catalogs and other shared files take the kind of their main change. On a rerun:
 
 ## Without python3
 
-Nothing in this phase needs Python. Compute sha256 with `shasum -a 256`, `sha256sum` or `certutil -hashfile <file> SHA256`.
+Nothing in this phase needs Python. Compute sha256 with `shasum -a 256`, `sha256sum` or `certutil -hashfile <file> SHA256`. `guard.py` is copied like any file (`cp`); it runs in CI, where Python 3 is needed. Say that it was not tried here, and check by hand that every `path` with a `route` exists.

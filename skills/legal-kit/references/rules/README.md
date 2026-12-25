@@ -10,7 +10,7 @@ One rule per file, for agents that write code. Each rule names the requirement i
 |---|---|---|
 | [Personal-data consent is a separate, unticked checkbox](consent-separate-checkbox.md) | norm | `ru:soglasie-na-obrabotku-pdn` |
 | [Consent is not bundled with accepting the offer](consent-not-bundled-with-offer.md) | norm | `ru:soglasie-na-obrabotku-pdn`, `ru:akcept-polzovatelskogo-soglasheniya` |
-| [Every personal-data form links to the privacy policy](form-policy-link-or-notice.md) | norm | `ru:informirovanie-pri-sbore-pdn`, `ru:politika-obrabotki-pdn` |
+| [Every personal-data form links to the privacy policy](form-policy-link-or-notice.md) | interpretation | `ru:informirovanie-pri-sbore-pdn`, `ru:politika-obrabotki-pdn` |
 | [Forms ask only for what the purpose needs](form-minimal-fields.md) | practice | `ru:informirovanie-pri-sbore-pdn` |
 | [The consent log is append-only](consent-log-append-only.md) | practice | `ru:soglasie-na-obrabotku-pdn` |
 
@@ -36,11 +36,11 @@ One rule per file, for agents that write code. Each rule names the requirement i
 | [A paid add-on is never pre-selected](paid-addon-not-prechecked.md) | norm | `ru:soglasie-na-platnye-dopolnitelnye-uslugi` |
 | [Prices are shown in roubles as the full amount](price-in-rubles-full-amount.md) | norm | `ru:cena-v-rublyah-i-polnaya-summa` |
 | [The price does not depend on the payment method](same-price-any-payment-method.md) | norm | `ru:edinaya-cena-nezavisimo-ot-sposoba-oplaty` |
-| [The offer is accepted by an explicit action](offer-accepted-by-explicit-action.md) | norm | `ru:akcept-polzovatelskogo-soglasheniya`, `ru:publichnaya-oferta-i-podtverzhdenie-zakaza` |
+| [The offer is accepted by an explicit action](offer-accepted-by-explicit-action.md) | interpretation | `ru:akcept-polzovatelskogo-soglasheniya`, `ru:publichnaya-oferta-i-podtverzhdenie-zakaza` |
 | [The buyer gets an order confirmation](order-confirmation-sent.md) | norm | `ru:publichnaya-oferta-i-podtverzhdenie-zakaza` |
 | [The receipt contact is collected before payment](receipt-contact-before-payment.md) | norm | `ru:onlayn-kkt-i-elektronnyy-chek` |
-| [Auto-renewal needs its own consent and notices](subscription-autorenew-consent.md) | norm | `ru:avtospisaniya-po-podpiskam` |
-| [A subscription can be cancelled in the product](subscription-cancel-easy.md) | norm | `ru:otkaz-ot-uslug-i-cifrovyh-podpisok` |
+| [Auto-renewal needs its own consent and notices](subscription-autorenew-consent.md) | interpretation | `ru:avtospisaniya-po-podpiskam` |
+| [A subscription can be cancelled in the product](subscription-cancel-easy.md) | interpretation | `ru:otkaz-ot-uslug-i-cifrovyh-podpisok` |
 | [Seller details are shown before the order](seller-details-before-order.md) | norm | `ru:svedeniya-o-prodavce-pri-distancionnoy-prodazhe` |
 | [The Ministry's root certificate is trusted by the backend when the acquirer needs it](acquirer-nuc-root-in-truststore.md) | practice | `ru:trebovaniya-ekvayerov-k-sertifikatam-nuc` |
 

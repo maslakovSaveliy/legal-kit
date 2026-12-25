@@ -63,6 +63,7 @@ Write what the prompt states into `answers.json` before any question, so nothing
 | "make the edits", "add what is needed" | `decisions.apply_changes: true` |
 | "do not change anything", "only check" | `decisions.apply_changes: false` |
 | "a consent checkbox at the form", «согласие у формы» | `decisions.consent_at_forms`: the form ids (as recon names them, for example `lead-form`) or `["*"]` for every form that collects data; phase 5 builds a consent checkbox there ([documents.md](documents.md#blocks-and-conditions)), and a rerun reads the list |
+| "check in CI that the pages stay", «добавь проверку в CI» | «Проверка в CI, что юридические страницы на месте» in `decisions.accepted_suggestions`; phase 6 installs it ([ui-integration.md](ui-integration.md#guard-in-ci)) |
 
 - A `localhost`, `127.0.0.1` or other local URL is a recon target for this run, never stored in `product.urls`: that list holds production addresses only.
 - A fact the prompt does not state stays `null` (or keeps its saved value). Never fill it with a likely value: a name does not give a status, a domain does not give an owner.
@@ -88,6 +89,7 @@ Write what the prompt states into `answers.json` before any question, so nothing
 - A product with no code and only a store listing, or only a bot link (`t.me/…`, a MAX link), runs as `prod-only`: the listing or the bot's public page is the recon target, and what it cannot show (screens, consent flow, data flows) goes to `not_checked`. Read that one page; do not crawl the platform's site with `scan_url.py`, which is for the product's own origin. A live bot is only read, never messaged ([safety.md](safety.md#the-live-product-and-third-parties)).
 - Without code, a URL, a store listing or a bot link there is nothing to inspect: ask start question 2 or 3 — unless the owner describes a product to build, which is mode `plan`.
 - Mode `plan` (no product yet, or the request says it is a new project) and mode `feature` (one function being added now) are chosen by the words of the request: [plan.md](plan.md#choosing-the-mode). Plan requested over code that already has features: run the audit and say so in one line.
+- Modes `quick` («быстро глянь», "quick check") and `review` («проверь PR», "legal review of my changes") are recognised before the first write: nothing of this file runs and no `.legal/` is created ([quick.md](quick.md), [review.md](review.md)).
 
 ### Git tree
 

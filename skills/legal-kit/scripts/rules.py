@@ -11,7 +11,12 @@ A rule whose applicable requirements have dated norms after --today gets a marke
 <earliest date>" when every dated norm is still ahead, "partly from <earliest future date>" when some are
 already in force (undated norms are ignored); the label itself is not changed.
 The output is deterministic (sorted, dated only by --today), so a rerun can compare it by sha256, and
-it carries no absolute paths. Prints Markdown.
+it carries no absolute paths. Prints Markdown; --json prints {"rules": [{"id", "title", "label", "label_text",
+"reqs", "how"}]} instead, without the line limit.
+
+Two filters serve the quick check and the review: --only-features keeps the rules tied to the named features
+(rules marked `always` are left out), --top N keeps the first N rules of QUICK_RULES, what a visitor can see on
+a page, without those whose norms are all still ahead.
 
 Exit codes: 0 ok, 2 bad input.
 """
@@ -31,6 +36,13 @@ import re  # noqa: E402
 DEFAULT_RULES = os.path.join(os.path.dirname(HERE), "references", "rules")
 SKILL_MD = os.path.join(os.path.dirname(HERE), "SKILL.md")
 ORDER = ("norm", "platform", "practice", "interpretation")
+QUICK_RULES = (  # what a visitor can see on a page, in the order the quick check names it
+    "owner-details-in-footer", "form-policy-link-or-notice", "login-methods-allowed",
+    "seller-details-before-order", "analytics-after-consent", "subscription-autorenew-consent",
+    "consent-separate-checkbox", "offer-accepted-by-explicit-action", "ad-marking-erid", "paid-addon-not-prechecked",
+    "price-in-rubles-full-amount", "banner-reject-equal-to-accept", "consent-not-bundled-with-offer",
+    "receipt-contact-before-payment", "subscription-cancel-easy", "form-minimal-fields",
+)
 TEXT = {
     "ru": {"head": "Сгенерировано legal-kit %s, %s. Не править руками — перезапустите скилл.",
            "details": "Подробности и обоснования — в отчёте legal-kit в папке .legal/.",
@@ -51,7 +63,7 @@ TEXT = {
 
 def build_parser():
     parser = argparse.ArgumentParser(prog="rules.py", description="Render .legal/RULES.md from the rules library.")
-    parser.add_argument("--select", required=True, help="select.py output (.legal/evidence/select.json)")
+    parser.add_argument("--select", required=True, help="select.py output (.legal/evidence/select.json); - reads it from stdin")
     parser.add_argument("--kb", default=_kb.DEFAULT_KB, help="jurisdiction pack directory (default: bundled ru)")
     parser.add_argument("--report", help=".legal/report.json: the run's row levels lower the labels, and a "
                                          "requirement rated n_a in every row gives no rule")
@@ -60,7 +72,10 @@ def build_parser():
     parser.add_argument("--lang", choices=sorted(TEXT), default="ru")
     parser.add_argument("--version", help="legal-kit version for the header (default: SKILL.md metadata.version)")
     parser.add_argument("--today", help="YYYY-MM-DD for the header (default: today)")
-    parser.add_argument("--max-lines", type=int, default=60, help="line limit of the output (default 60)")
+    parser.add_argument("--max-lines", type=int, default=60, help="line limit of the Markdown output (default 60)")
+    parser.add_argument("--only-features", help="comma-separated feature ids: only the rules tied to one of them")
+    parser.add_argument("--top", type=int, help="only the first N rules a visitor can see on a page (quick check)")
+    parser.add_argument("--json", action="store_true", help="print JSON instead of Markdown")
     return parser
 
 
@@ -151,19 +166,45 @@ def pick(rules, select_out, requirements, rows=None, not_applicable=(), today=No
     return sorted(picked, key=lambda r: (ORDER.index(r["label"]), r["id"]))
 
 
+def only_features(picked, ids):
+    """The rules tied to one of the features ``ids``; a rule that always applies is tied to none."""
+    return [rule for rule in picked if not rule["always"] and set(rule["features"]) & set(ids)]
+
+
+def quick(picked, limit):
+    """The first ``limit`` rules of QUICK_RULES, in its order, without those whose norms are all still ahead."""
+    by_id = {rule["id"]: rule for rule in picked if not (rule["marker"] and rule["marker"][0] == "from")}
+    return [by_id[rule_id] for rule_id in QUICK_RULES if rule_id in by_id][:limit]
+
+
+def label_text(rule, lang):
+    """The label in the output language, with the marker of a norm that is still ahead."""
+    text = TEXT[lang]
+    label = text["labels"][rule["label"]]
+    if rule.get("marker"):
+        kind, day = rule["marker"]
+        label += " " + text[kind] % day
+    return label
+
+
+def how_link(rule, stacks):
+    stack = next((s for s in rule["stacks"] if s in stacks), None)
+    return ("legal-kit references/stacks/%s.md" % stack) if stack else ("legal-kit references/rules/%s.md" % rule["id"])
+
+
+def as_json(picked, lang, stacks):
+    return {"rules": [{"id": rule["id"], "title": rule["title_" + lang], "label": rule["label"],
+                       "label_text": label_text(rule, lang), "reqs": rule["applicable"],
+                       "how": how_link(rule, stacks)} for rule in picked]}
+
+
 def render(picked, lang, stacks, version, today, max_lines):
     text = TEXT[lang]
     head = [text["title"], text["head"] % (version, today), text["details"], ""]
     lines = []
     for rule in picked:
-        stack = next((s for s in rule["stacks"] if s in stacks), None)
-        where = ("legal-kit references/stacks/%s.md" % stack) if stack else ("legal-kit references/rules/%s.md" % rule["id"])
-        title = rule["title_ru"] if lang == "ru" else rule["title_en"]
-        label = text["labels"][rule["label"]]
-        if rule.get("marker"):
-            kind, day = rule["marker"]
-            label += " " + text[kind] % day
-        lines.append("- %s — %s, %s; %s: %s" % (title, ", ".join(rule["applicable"]), label, text["how"], where))
+        lines.append("- %s — %s, %s; %s: %s" % (rule["title_" + lang], ", ".join(rule["applicable"]),
+                                                label_text(rule, lang), text["how"], how_link(rule, stacks)))
     room = max(max_lines - len(head), 1)
     if len(lines) > room:
         kept = room - 1
@@ -171,25 +212,51 @@ def render(picked, lang, stacks, version, today, max_lines):
     return "\n".join(head + lines) + "\n"
 
 
+def load_select(source):
+    """The select.py output from a file, or from stdin for "-"."""
+    if source == "-":
+        data = _kb.parse_json(_kb.decode_bytes(sys.stdin.buffer.read())[0], "stdin")
+    else:
+        data = _kb.load_json(source)
+    name = "stdin" if source == "-" else source
+    if not isinstance(data, dict) or not isinstance(data.get("applicable"), list):
+        raise _kb.KbError("%s: not a select.py output (no applicable list)" % name)
+    if not all(isinstance(item, dict) and isinstance(item.get("id"), str) for item in data["applicable"]):
+        raise _kb.KbError("%s: not a select.py output (every applicable item needs an id)" % name)
+    inputs = {} if data.get("inputs") is None else data["inputs"]
+    if not isinstance(inputs, dict) or not all(
+            inputs.get(key) is None or (isinstance(inputs[key], list) and all(isinstance(v, str) for v in inputs[key]))
+            for key in ("features", "planned", "products")):
+        raise _kb.KbError("%s: not a select.py output (inputs needs lists of ids)" % name)
+    return data
+
+
 def main(argv=None):
     args, code = _kb.parse_args(build_parser(), sys.argv[1:] if argv is None else argv)
     if args is None:
         return code
     try:
-        data = _kb.load_json(args.select)
-        if not isinstance(data, dict) or not isinstance(data.get("applicable"), list):
-            raise _kb.KbError("%s: not a select.py output (no applicable list)" % args.select)
+        if args.top is not None and args.top < 1:
+            raise _kb.KbError("--top must be at least 1")
+        data = load_select(args.select)
         requirements = _kb.load_requirements(args.kb)
         rules = _kb.load_rules(args.rules)
         rows, not_applicable = report_rows(args.report) if args.report else (None, ())
         run_date = _kb.today_arg(args.today)
         today = run_date.isoformat()
-        if args.max_lines < 5:
+        if args.max_lines < 5 and not args.json:
             raise _kb.KbError("--max-lines must be at least 5")
     except _kb.KbError as exc:
         return _kb.fail(str(exc))
     stacks = _kb.csv_list(args.stacks) or []
     picked = pick(rules, data, requirements, rows, not_applicable, today=run_date)
+    if args.only_features is not None:
+        picked = only_features(picked, _kb.csv_list(args.only_features))
+    if args.top is not None:
+        picked = quick(picked, args.top)
+    if args.json:
+        _kb.emit(as_json(picked, args.lang, stacks))
+        return 0
     sys.stdout.write(render(picked, args.lang, stacks, args.version or skill_version(), today, args.max_lines))
     return 0
 

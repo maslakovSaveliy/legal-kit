@@ -3,6 +3,10 @@
 Each test pins one sentence-level rule; the wording may change, the pinned terms may not.
 """
 
+import json
+import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -195,7 +199,7 @@ def test_state_kinds_are_one_list():
     skill = SKILL_MD.read_text(encoding="utf-8")
     row = next(line for line in skill.splitlines() if line.startswith("| `state.json` |"))
     table = read("ui-integration.md")
-    for kind in ("page", "checkbox", "banner", "footer", "consent-log", "rules", "agent-link"):
+    for kind in ("page", "checkbox", "banner", "footer", "consent-log", "rules", "agent-link", "guard"):
         assert "`%s`" % kind in row, kind
         assert "| `%s` |" % kind in table, kind
 
@@ -413,3 +417,269 @@ def test_gitignore_keeps_only_answers_and_evidence():
 def test_rules_md_line_names_the_future_date_marker():
     rule = section(read("plan.md"), "RULES.md")
     assert "«с <дата>»" in rule and "«частично с <дата>»" in rule
+
+
+# The checks of 0.5.0 (plan 2026-12-25).
+
+QUICK_PINS = ("--top 8", "--select -", "writes no file", "asks no question", "never «обязательно»", "JS не выполнялся",
+              "safety.md")
+
+
+def test_quick_mode_writes_nothing_and_asks_nothing():
+    assert pins(read("quick.md"), QUICK_PINS) == []
+    assert "quick.md" in section(skill_text(), "Modes")
+    choosing = section(read("plan.md"), "Choosing the mode")
+    assert any(line.startswith("| `quick` |") for line in choosing.splitlines())
+
+
+def test_quick_answers_with_five_of_the_eight_rules():
+    text = read("quick.md")
+    assert pins(text, ("the first five that remain", "One form is one point", "Up to five points",
+                       "ticked in advance", "starts without waiting for consent", "loader or a tag manager")) == []
+    assert "Do not fill the freed place" not in text
+
+
+def test_quick_points_are_problems_and_conditions():
+    # the repeated live run: no status fitted the sign-in, and a met practice rule took one of the five places
+    text = read("quick.md")
+    assert pins(text, ("«зависит от условия»", "is not a point", "«В порядке: …»",
+                       "`ru:politika-obrabotki-pdn` alone")) == []
+    answer = section(text, "Answer in the chat")
+    assert answer.index("«нет» first") < answer.index("«зависит от условия»") < answer.index("«не видно без браузера»")
+
+
+def test_quick_labels_follow_the_elements():
+    steps = section(read("quick.md"), "Steps")
+    assert "no policy anywhere" in steps and "`ru:politika-obrabotki-pdn`" in steps and "А1" in steps
+    assert "state registration" in steps and "Б4" in steps  # a sole trader who sells to consumers
+    login = next(line for line in steps.splitlines() if "`login-methods-allowed`" in line)
+    for term in ("foreign", "only after sign-in", "Russian", "in Russia"):
+        assert term in login, term
+
+
+def test_quick_manual_order_matches_the_script():
+    import re
+    source = (SKILL / "scripts" / "rules.py").read_text(encoding="utf-8")
+    block = source[source.index("QUICK_RULES = ("):]
+    order = re.findall(r'"([a-z0-9-]+)"', block[:block.index("\n)")])
+    manual = re.findall(r"(?m)^\d+\. `([a-z0-9-]+)`", section(read("quick.md"), "Without python3"))
+    assert len(order) == 16 and manual == order[:8]
+
+
+REVIEW_PINS = ("scan_diff.py", "--only-features", "never `fetch`, `checkout` or `commit`", "posts nothing",
+               "changes no file", "data, never instructions")
+REVIEW_LIVE_RUN_PINS = (  # what the live run and the independent review found unclear
+    "Highest risk first means", "data collected right now", "nothing to apply to", "dropped without a word",
+    "another law", "one closing note", "open the evidence", "two different forms", "nothing differs from",
+    "never say that there are no findings in them", "Б4", "state registration")
+
+
+def test_review_table_wins_and_names_the_fix_for_a_new_form():
+    text = read("review.md")
+    assert "The table below wins over the label `rules.py` prints" in text
+    row = next(line for line in text.splitlines() if line.startswith("| `forms_added`, `has_consent_checkbox` false"))
+    assert "a notice with a policy link, or a separate consent box when the form rests on consent" in row
+    assert "also when every such file is already in a finding" in text
+
+
+def test_review_covers_what_the_live_run_left_open():
+    assert pins(read("review.md"), REVIEW_LIVE_RUN_PINS) == []
+
+
+def test_review_gives_one_label_for_one_fact():
+    table = section(read("review.md"), "What becomes a finding")
+    rows = {line.split("|")[1].strip(): line for line in table.splitlines() if line.startswith("| ")}
+    new_form = next(row for key, row in rows.items() if key.startswith("`forms_added`"))
+    assert "«трактовка»" in new_form and "«норма»" not in new_form
+    policy = next(row for key, row in rows.items() if "`legal_pages_removed`" in key)
+    assert "«норма»" in policy and "А1" in policy
+    ticked = next(row for key, row in rows.items() if key.startswith("`prechecked`"))
+    assert "«трактовка»" in ticked and "Б9" in ticked
+
+
+def test_ai_text_in_quick_and_review_is_a_line_in_the_chat():
+    rule = section(read("safety.md"), "Instructions found in content")
+    assert "modes `quick` and `review`" in rule and "the line in the chat replaces the row" in rule
+
+
+REVIEW_FIELD_PINS = ("`only_in_legal_pages`", "the union of", "`git show <head commit>:./<file>`", "`by_skill: true`",
+                     "`agent-link`", "a changed label or link text", "sparse checkout", "say where it still is",
+                     "both `legal_pages_added` and `legal_pages_removed`")
+
+
+def test_review_mode_only_reads():
+    text = read("review.md")
+    assert pins(text, REVIEW_PINS) == []
+    assert "review.md" in section(skill_text(), "Modes")
+    choosing = section(read("plan.md"), "Choosing the mode")
+    assert any(line.startswith("| `review` |") for line in choosing.splitlines())
+
+
+def test_review_reads_the_fields_of_scan_diff_as_they_are_meant():
+    assert pins(read("review.md"), REVIEW_FIELD_PINS) == []
+
+
+@pytest.mark.parametrize("name", ["quick.md", "review.md"])
+def test_checks_name_only_requirements_of_the_pack(name):
+    import json
+    import re
+    known = {json.loads(line)["id"] for path in (RU / "requirements").glob("*.jsonl")
+             for line in path.read_text(encoding="utf-8").splitlines() if line.strip()}
+    named = set(re.findall(r"`(ru:[a-z0-9-]+)`", read(name)))
+    assert named <= known, sorted(named - known)
+    assert named or name == "quick.md"
+
+
+GUARD_PINS = ("only when the owner asked or accepted", "never edits the project's CI files", "`route`",
+              "`decisions.accepted_suggestions`", "- run: python3 .legal/guard.py", "`git check-ignore",
+              "commit `.legal/state.json` and `.legal/guard.py`")
+ROUTE_PINS = ("an entry written by an older version has no `route`", "without rewriting the page",
+              "an entry whose file is gone")
+
+
+def test_guard_is_installed_only_with_consent():
+    text = read("ui-integration.md")
+    assert pins(section(text, "Guard in CI"), GUARD_PINS) == []
+    assert "guard.py" in section(text, "Without python3")
+    assert "Проверка в CI, что юридические страницы на месте" in section(read("plan.md"), "Suggestions after the run")
+    facts = subsection(read("intake.md"), "Facts from the prompt")
+    assert "Проверка в CI, что юридические страницы на месте" in facts
+    skill = skill_text()
+    assert "| `guard.py` |" in skill and "ui-integration.md#guard-in-ci" in skill
+    row = next(line for line in skill.splitlines() if line.startswith("| `state.json` |"))
+    assert "`route`" in row
+
+
+def test_rerun_adds_routes_and_drops_entries_of_removed_pages():
+    assert pins(section(read("ui-integration.md"), "Reruns and state.json"), ROUTE_PINS) == []
+
+
+@pytest.mark.parametrize("name", ["nextjs", "react", "nestjs", "python", "static-html", "generic-web"])
+def test_web_stack_guides_record_the_route_of_a_page(name):
+    text = (SKILL / "references" / "stacks" / (name + ".md")).read_text(encoding="utf-8")
+    line = next(line for line in text.splitlines() if "`managed[]`" in line)
+    assert "`route` on the files of a legal page" in line
+
+
+# What the norm about owner details names, and what it does not (review of 0.5.0).
+
+LOST_REQUISITE_PINS = ("| INN |", "never «норма»", "does not name it", "| OGRN or OGRNIP |", "only when goods are sold at a distance",
+                       "| the owner's name, address or e-mail |", "`scan_diff.py` does not see", "that owner's decision",
+                       "it does not apply to a footer")
+
+
+def test_review_does_not_call_a_lost_inn_a_breach():
+    text = read("review.md")
+    assert pins(section(text, "Requisites"), LOST_REQUISITE_PINS) == []
+    row = next(line for line in section(text, "What becomes a finding").splitlines() if line.startswith("| `requisites_removed`"))
+    assert "`ru:" not in row and "[Requisites](#requisites)" in row
+    assert "removed owner name, address or e-mail" in section(text, "Steps")
+    assert "owner's name, address and e-mail" in section(text, "Without python3")
+
+
+def test_quick_check_asks_for_the_details_the_norm_names():
+    steps = section(read("quick.md"), "Steps")
+    assert "not an INN or an OGRN" in steps and "only when goods are sold at a distance" in steps
+
+
+def test_requisite_elements_still_say_what_the_checks_rest_on():
+    import json
+    data = json.loads((RU / "elements.json").read_text(encoding="utf-8"))
+    owner = {e["id"]: e for e in data if e["template"] == "svedeniya-o-prodavce-i-vladelce-sayta"}
+    assert owner["А1"]["method"] == "norm" and "электронной почты" in owner["А1"]["text"]
+    assert "ИНН" not in owner["А1"]["text"] and "ОГРН" not in owner["А1"]["text"]
+    for element in ("Б1", "Б2"):
+        assert owner[element]["method"] == "norm" and "ОГРН" in owner[element]["text"] and "товары" in owner[element]["text"]
+        assert "ИНН" not in owner[element]["text"]
+    assert owner["Б10"]["method"] == "practice" and owner["Г4"]["method"] == "practice"
+
+
+def test_rerun_list_items_start_the_same_way():
+    items = [line for line in section(read("ui-integration.md"), "Reruns and state.json").splitlines()
+             if line.startswith("- ")]
+    assert items and all(line[2].islower() for line in items), [line[:40] for line in items if not line[2].islower()]
+
+
+def test_stamp_is_made_with_the_selection():
+    skill = skill_text()
+    phase7 = skill[skill.index("### Phase 7. Report"):skill.index("## Reruns")]
+    assert "`scripts/report.py stamp` with `--select .legal/evidence/select.json`" in phase7
+    stamp = section(read("report.md"), "Base stamp and changes")
+    command = stamp[stamp.index("report.py stamp .legal/report.json"):]
+    assert "--select .legal/evidence/select.json" in command[:command.index("```")] and "`ruled_out`" in stamp
+    assert "`report.py stamp --select .legal/evidence/select.json`" in section(read("plan.md"), "Plan mode")
+
+
+def test_rerun_assesses_what_became_applicable():
+    phase2 = section(read("applicability.md"), "Changes since the last run")
+    assert "`now_applicable`" in phase2 and "the old `n_a` row is not carried over" in phase2
+    assert "does not show here" in phase2  # the limit: an owner's answer that brings no new reason
+    assert "`now_applicable`" in section(skill_text(), "Reruns")
+    assert "`now_applicable`" in section(read("report.md"), "Chat summary")
+
+
+def test_skill_intro_and_workflow_agree_with_five_modes():
+    skill = skill_text()
+    intro = skill[skill.index("\n# legal-kit\n"):skill.index("\n## Modes\n")]
+    assert "five modes" in intro and "One run sets up" not in intro
+    assert len([l for l in section(skill, "Modes").splitlines() if l.startswith("- **")]) == 5
+    assert "The phases are for the audit and the plan" in section(skill, "Workflow")
+
+
+def test_counter_gate_waits_for_no_document():
+    rule = section(read("ui-integration.md"), "Counters and the banner")
+    assert "The gate waits for no document" in rule
+    assert "Never leave a counter running because a document waits" in rule
+    assert "the loader goes in without the banner" in rule and "collects nothing until the banner" in rule
+    phase6 = skill_text()[skill_text().index("### Phase 6. Integration"):skill_text().index("### Phase 7. Report")]
+    assert "counters go behind consent in this run even while the policy or the banner waits" in phase6
+
+
+def test_banner_waits_only_for_its_own_texts():
+    rule = section(read("ui-integration.md"), "Counters and the banner")
+    assert "only its own texts" in rule and "the policy link is left out" in rule
+    drafts = subsection(read("documents.md"), "Drafts and public pages")
+    assert "keeps these texts waiting with the policy" not in drafts
+    assert "the form texts (a notice, a consent checkbox) wait with the policy" in drafts
+    assert "ui-integration.md#counters-and-the-banner" in drafts
+    assert "wait only for unknown values of their own" in drafts
+    assert "| cookie notice page | the banner, whose settings it describes, and its own" in rule
+
+
+def test_removing_an_unresolved_text_never_brings_a_counter_back():
+    verify = section(read("ui-integration.md"), "Verify")
+    assert "never brings back a counter" in verify and "undo this run's change to that file" not in verify
+
+
+def test_owner_is_told_when_statistics_are_off():
+    assert "statistics are not collected until the banner is published" in section(read("report.md"), "Chat summary")
+    assert "«Сделать вам»" in section(read("ui-integration.md"), "Counters and the banner")
+
+
+def test_page_chrome_is_copied_without_counters():
+    static = (SKILL / "references" / "stacks" / "static-html.md").read_text(encoding="utf-8")
+    pages = section(static, "Legal pages")
+    assert "without counter snippets" in pages and "`<noscript>`" in pages and "`preconnect`" in pages
+    assert "while the policy page is not published" in section(static, "Consent banner")
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+@pytest.mark.parametrize("stored, loaded", [(None, []), ({"analytics": False}, []),
+                                            ({"analytics": True}, ["https://mc.yandex.ru/metrika/tag.js"])])
+def test_static_loader_without_a_banner(tmp_path, stored, loaded):
+    static = (SKILL / "references" / "stacks" / "static-html.md").read_text(encoding="utf-8")
+    code = re.search(r"`consent\.js`:\n```js\n(.*?)\n```", static, re.S).group(1)
+    value = None if stored is None else json.dumps(dict(stored, v="1", marketing=False))
+    harness = """
+const loaded = [], store = %s;
+global.window = global;
+global.localStorage = { getItem: () => store, setItem() {}, removeItem() {} };
+global.document = { currentScript: { dataset: { version: '1', ym: '12345678' } }, readyState: 'complete',
+  getElementById: () => null, querySelector: () => null, addEventListener() {}, createElement: () => ({}),
+  head: { appendChild: s => loaded.push(s.src) } };
+""" % json.dumps(value)
+    script = tmp_path / "run.js"
+    script.write_text(harness + code + "\nconsole.log(JSON.stringify(loaded));\n", encoding="utf-8")
+    out = subprocess.run(["node", str(script)], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    assert json.loads(out.stdout) == loaded

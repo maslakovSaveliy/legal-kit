@@ -3,7 +3,7 @@ id: form-policy-link-or-notice
 title_ru: "У формы с ПДн — ссылка на политику или уведомление"
 title_en: "Every personal-data form links to the privacy policy"
 reqs: [ru:informirovanie-pri-sbore-pdn, ru:politika-obrabotki-pdn]
-basis: norm
+basis: interpretation
 features: [forms.contact, forms.registration, forms.generic, commerce.checkout, commerce.services_booking]
 always: false
 products: []
@@ -16,7 +16,7 @@ stacks: [nextjs, static-html]
 
 ## Why
 
-The operator publishes its policy and tells the person what is collected and why at the point of collection (`ru:politika-obrabotki-pdn`, `ru:informirovanie-pri-sbore-pdn`). A form that collects data with no link leaves the user uninformed.
+That the operator publishes its policy is a norm (`ru:politika-obrabotki-pdn`). That a link next to every form is the way to have it on the pages that collect data is a reading of that norm. The information about the processing itself is given when the person asks for it (`ru:informirovanie-pri-sbore-pdn`); a short notice at the form answers most of those questions in advance.
 
 ## Incorrect
 
@@ -28,7 +28,7 @@ The operator publishes its policy and tells the person what is collected and why
 
 ```html
 <form action="/lead"><input name="phone">
-  <p>Отправляя форму, вы соглашаетесь с <a href="/legal/privacy">политикой</a>.</p>
+  <p>Телефон нужен, чтобы ответить на заявку. <a href="/legal/privacy">Политика обработки персональных данных</a></p>
   <button>Отправить</button></form>
 ```
 

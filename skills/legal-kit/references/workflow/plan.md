@@ -24,9 +24,11 @@ Decide in phase 0, from the words of the request first and the project second.
 | audit (`repo+prod`, `repo-only`, `prod-only`) | a product exists: code with features or a live URL; the request is to set up, check or audit | the usual run ([intake.md](intake.md#mode)) |
 | `plan` | no code, or the scan finds no features and no legal pages; or the request says «создаю», «новый проект», «до разработки», «перед запуском», "new project", "build checklist"; or the owner gives a spec or mockups | `.legal/plan.md`, `.legal/RULES.md`, drafts in `.legal/drafts/`, `report.json` with `mode: "plan"` |
 | `feature` | an existing project gets one function now: «добавляю оплату», «делаю форму заявки», «пишу бота» | the rules for that function in the chat; `.legal/RULES.md` rebuilt when it exists or is asked for; no report |
+| `quick` | «быстро», «по-быстрому глянь», "quick check" with an address or code; not for a bot or a store listing, and not when the request is to set up or to check in full | up to five points in the chat, no file and no question ([quick.md](quick.md)) |
+| `review` | a legal question about a diff, a branch or a pull request: «проверь PR», «что сломал этот diff по 152-ФЗ», "legal review of my changes"; not a code review without a legal question | findings in the chat, no file changed, nothing posted ([review.md](review.md)) |
 
 - Plan requested, but the scan found features: run the audit. The owner's words go to `product.planned_features` and are compared with the code (plan vs fact); one line of the chat says the mode was changed from `plan` to the audit because code already exists.
-- The mode is recorded in `report.json` (`mode`). The feature mode writes no report.
+- The mode is recorded in `report.json` (`mode`). The feature mode, the quick check and the review write no report.
 
 ## Features in the owner's words
 
@@ -44,7 +46,7 @@ Decide in phase 0, from the words of the request first and the project second.
 4. Phase 3: the confirmation block, at most 10 items, nothing already in the prompt. «Применять правки?» is not asked: there is no code. Instead, only when `CLAUDE.md`, `AGENTS.md` or a `.cursor/rules/` folder exists, ask whether to add the link line ([below](#link-for-the-coding-agent)); `decisions.agent_rules_link`. Ask about holding counters when analytics is planned.
 5. Phase 5: drafts from the templates in `.legal/drafts/` as usual ([documents.md](documents.md#drafts-and-public-pages)). Unknown requisites stay placeholders; there are no public pages.
 6. Phase 6 is skipped: without code nothing is integrated.
-7. Phase 7: `report.json` with `mode: "plan"`, then `report.py verify --select .legal/evidence/select.json`, `report.py stamp` (stored as `pack`), `render --plan`, `report.py calendar` when the roadmap has rows, `rules.py` and a short chat summary ([report.md](report.md#plan-mode)).
+7. Phase 7: `report.json` with `mode: "plan"`, then `report.py verify --select .legal/evidence/select.json`, `report.py stamp --select .legal/evidence/select.json` (stored as `pack`), `render --plan`, `report.py calendar` when the roadmap has rows, `rules.py` and a short chat summary ([report.md](report.md#plan-mode)).
 
 ## plan.md
 
@@ -108,10 +110,11 @@ When `product.planned_features` is not empty, the audit compares it with what re
 
 ## Suggestions after the run
 
-Every run except the feature mode ends with «Что можно улучшить или добавить»: `suggestions` in `report.json`, at most 7 items, and a short block in the chat.
+Every run except the feature mode, the quick check and the review ends with «Что можно улучшить или добавить»: `suggestions` in `report.json`, at most 7 items, and a short block in the chat.
 
 - An item: what to do, why (requirement id or «практика»), level `recommended` or `interpretation`, effort `small` or `work`, `auto` when the skill can do it on a rerun.
 - Sources: `recommended` and `interpretation` rows not done, future norms, disputed points with a safe variant, map notes (for example the acquirer's root certificate), consent UX, a missing `RULES.md`, `planned_not_found`.
+- «Проверка в CI, что юридические страницы на месте» (level `recommended`, why «практика», effort `small`, `auto`): only when the project is in git, a page has a `route` in `state.json` and `.legal/guard.py` is not installed yet ([ui-integration.md](ui-integration.md#guard-in-ci)).
 - Risk first, then convenience. With nothing substantial say so: an empty list renders as «Критичного нет».
 - Suggestions never raise an obligation level and are never applied without the owner's answer. Accepted ones go to `decisions.accepted_suggestions` and are not offered again.
 

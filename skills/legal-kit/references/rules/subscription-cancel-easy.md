@@ -3,7 +3,7 @@ id: subscription-cancel-easy
 title_ru: "Подписку можно отменить в продукте"
 title_en: "A subscription can be cancelled in the product"
 reqs: [ru:otkaz-ot-uslug-i-cifrovyh-podpisok]
-basis: norm
+basis: interpretation
 features: [commerce.subscription, commerce.digital_content]
 always: false
 products: []
@@ -16,7 +16,7 @@ stacks: [nextjs]
 
 ## Why
 
-The consumer may refuse a service or a digital subscription; the product gives a direct way to do it (`ru:otkaz-ot-uslug-i-cifrovyh-podpisok`).
+The consumer may refuse a service or a digital subscription. That the product itself must have a button for it, without a call or a letter, is a reading of the rules on terms that hinder the refusal (`ru:otkaz-ot-uslug-i-cifrovyh-podpisok`).
 
 ## Incorrect
 

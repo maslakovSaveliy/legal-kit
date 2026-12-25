@@ -41,7 +41,8 @@ CATALOG = FIX / "catalog.json"
 REAL_CATALOG = ROOT / "skills" / "legal-kit" / "references" / "features" / "catalog.json"
 ANSWERS = FIX / "docs" / "answers.json"
 TODAY = "2026-10-18"
-SCRIPT_NAMES = ["_kb", "scan_repo", "scan_url", "select", "registry", "check_docs", "report", "rules", "kb"]
+SCRIPT_NAMES = ["_kb", "scan_repo", "scan_url", "select", "registry", "check_docs", "report", "rules", "kb",
+                "scan_diff", "guard"]
 
 # Checksum vectors computed with the INN/OGRN algorithms; fictitious numbers
 # (region code 00 does not exist).
@@ -2131,6 +2132,19 @@ def test_render_do_first_empty_says_none(tmp_path, capsys):
     assert block.strip() == "None."
 
 
+def test_do_first_title_with_a_line_break(tmp_path, capsys):
+    row = good_row(req=None, element=None, title="a\nb", status="missing", bucket="owner")
+    md = render(tmp_path, make_report(row), capsys, "--lang", "ru")
+    first = [line for line in md.split("## Сначала сделайте")[1].split("\n## ")[0].splitlines() if line]
+    assert len(first) == 1 and first[0].startswith("1. a b — ")
+
+
+def test_report_docstring_lists_mode_plan():
+    report = load("report")
+    assert '"mode": "%s"' % "|".join(report.MODES) in report.__doc__
+    assert "stamp R [--kb K] [--select S]" in report.__doc__ and "now_applicable" in report.__doc__
+
+
 def test_render_n_a_in_details_not_in_summary(tmp_path, capsys):
     report = make_report(good_row(), good_row(req="ru:t-bylaw", element=None, level="conditional",
                                               status="n_a", evidence=[], bucket="done", title="Not ours"))
@@ -2317,6 +2331,24 @@ def test_stamp_matches_rows(tmp_path, capsys):
     assert list(out["hashes"]) == sorted(out["hashes"])  # sorted keys: the stamp is stable across row order
 
 
+def test_stamp_with_select_keeps_the_reasons_of_ruled_out_rows(tmp_path, capsys):
+    report = write_json(tmp_path, "r.json", make_report(
+        good_row(), good_row(req="ru:t-bylaw", status="n_a", evidence=[]),
+        good_row(req="ru:t-b2c", status="n_a", evidence=[]), good_row(req="ru:t-b2c", status="partial"),
+        good_row(req="ru:t-future", status="n_a", evidence=[]), good_row(req="ru:no-such-id", status="n_a")))
+    select = write_json(tmp_path, "s.json", {"applicable": [
+        {"id": "ru:t-always", "why": ["always"]}, {"id": "ru:t-b2c", "why": ["always"]},
+        {"id": "ru:t-bylaw", "why": ["always", "feature:forms.contact", 5]}, "junk"]})
+    code, plain = run_json("report", ["stamp", report, "--kb", KB], capsys)
+    assert code == 0 and set(plain) == {"base_date", "hashes"}
+    code, out = run_json("report", ["stamp", report, "--kb", KB, "--select", select], capsys)
+    # t-b2c has a row that applies; t-future was ruled out without being selected
+    assert code == 0 and out == dict(plain, ruled_out={"ru:t-bylaw": ["always", "feature:forms.contact"],
+                                                       "ru:t-future": []})
+    bad = write_json(tmp_path, "bad.json", {"applicable": "x"})
+    assert run_main("report", ["stamp", report, "--kb", KB, "--select", bad], capsys)[0] == 2
+
+
 def changes(tmp_path, capsys, old, select):
     old_path = write_json(tmp_path, "old.json", old)
     select_path = write_json(tmp_path, "select.json", select)
@@ -2388,6 +2420,44 @@ def test_changes_took_effect_covers_a_selected_requirement_rated_n_a(tmp_path, c
     assert out["took_effect"] == ["ru:t-future", "ru:t-mixed"]
 
 
+def ruled_out_changes(tmp_path, capsys, ruled_out, why):
+    """report.py changes for ru:t-bylaw, n_a in the previous run and selected now for the reasons ``why``."""
+    pack = {"base_date": "2026-10-16", "hashes": {i: fixture_hash(i) for i in ("ru:t-always", "ru:t-bylaw")}}
+    if ruled_out is not None:
+        pack["ruled_out"] = ruled_out
+    old = make_report(good_row(), good_row(req="ru:t-bylaw", status="n_a", evidence=[]), pack=pack)
+    select = {"applicable": [{"id": "ru:t-always", "why": ["always"]}]}
+    if why is not None:
+        select["applicable"].append({"id": "ru:t-bylaw", "why": why})
+    code, out = changes(tmp_path, capsys, old, select)
+    assert code == 0
+    return json.loads(out)
+
+
+@pytest.mark.parametrize("before, why, expected", [
+    (["always"], ["always", "feature:payments.yookassa"], ["ru:t-bylaw"]),
+    (["always"], ["always"], []),                                    # the same reasons: it was already ruled out
+    (["always", "feature:forms.contact"], ["always"], []),           # a reason went away, none came
+    ([], ["feature:payments.yookassa"], ["ru:t-bylaw"]),             # not in the previous selection at all
+    (["always"], None, []),                                          # not selected now
+], ids=["new-reason", "same", "fewer", "was-not-selected", "not-selected-now"])
+def test_changes_now_applicable(tmp_path, capsys, before, why, expected):
+    out = ruled_out_changes(tmp_path, capsys, {"ru:t-bylaw": before}, why)
+    assert out["now_applicable"] == expected
+    assert out["new"] == [] and out["no_longer_selected"] == []
+
+
+def test_changes_old_stamp_has_no_now_applicable(tmp_path, capsys):
+    assert "now_applicable" not in ruled_out_changes(tmp_path, capsys, None, ["feature:payments.yookassa"])
+
+
+def test_changes_survives_wrong_ruled_out(tmp_path, capsys):
+    assert "now_applicable" not in ruled_out_changes(tmp_path, capsys, "x", ["always"])
+    # reasons that cannot be read are not compared: nothing is claimed about them
+    assert ruled_out_changes(tmp_path, capsys, {"ru:a": 5, "ru:t-bylaw": 5}, ["always"])["now_applicable"] == []
+    assert ruled_out_changes(tmp_path, capsys, {"ru:t-bylaw": []}, 5)["now_applicable"] == []
+
+
 def test_changes_no_baseline(tmp_path, capsys):
     select = {"applicable": [{"id": "ru:t-always"}]}
     for old in (make_report(good_row()), make_report(good_row(), pack="x"),
@@ -2407,7 +2477,7 @@ def test_changes_bad_select_exits_2(tmp_path, capsys):
 
 def test_render_pack_diff_section(tmp_path, capsys):
     diff = {"base_from": "2026-09-01", "base_to": "2026-10-16", "new": ["ru:t-b2c"], "changed": [],
-            "removed_from_base": ["ru:gone"], "no_longer_selected": [], "took_effect": ["ru:t-future"]}
+            "removed_from_base": ["ru:gone"], "no_longer_selected": [], "took_effect": ["ru:t-future"], "now_applicable": ["ru:t-bylaw"]}
     report = make_report(good_row(), pack_diff=diff, owner_checklist=["Contract"],
                          plan_diff={"planned_not_found": [], "found_not_planned": []})
     ru = render(tmp_path, report, capsys, "--lang", "ru")
@@ -2420,6 +2490,11 @@ def test_render_pack_diff_section(tmp_path, capsys):
     en = render(tmp_path, report, capsys, "--lang", "en")
     assert "## Changed since the last run" in en and "- New requirements: `ru:t-b2c`" in en
     assert "- Took effect in full or in part: `ru:t-future`" in en
+    assert "- Did not apply before, now selected for a new reason: `ru:t-bylaw`" in en
+    line = "- Раньше не относились к продукту, теперь выбраны по новой причине: `ru:t-bylaw`"
+    assert block.index("- Новые требования") < block.index(line) < block.index("- Изменились по существу")
+    del diff["now_applicable"]  # an older stamp: not compared, so not claimed
+    assert "Раньше не относились" not in render(tmp_path, report, capsys, "--lang", "ru")
     del diff["took_effect"]  # a report of 0.4.0, or an unknown previous date: not checked, so not claimed
     assert "Вступили в силу" not in render(tmp_path, report, capsys, "--lang", "ru")
     report["pack_diff"] = {"no_baseline": True}
