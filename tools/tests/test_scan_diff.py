@@ -708,7 +708,9 @@ def test_diff_partial_clone_fetches_nothing(tmp_path):
     origin.write({"index.html": page("main moved on")})
     origin.commit("main")
     clone = tmp_path / "clone"
-    run = lambda *args, **kw: subprocess.run(["git", *args], env=GIT_ENV, capture_output=True, **kw)
+    # git's own background maintenance would add and remove files between the two snapshots
+    quiet = ["-c", "maintenance.auto=false", "-c", "gc.auto=0"]
+    run = lambda *args, **kw: subprocess.run(["git", *quiet, *args], env=GIT_ENV, capture_output=True, **kw)
     assert run("clone", "-q", "--filter=blob:none", origin.root.as_uri(), str(clone)).returncode == 0
     assert run("checkout", "-q", "feature", cwd=clone).returncode == 0
     before = git_files(clone / ".git")
