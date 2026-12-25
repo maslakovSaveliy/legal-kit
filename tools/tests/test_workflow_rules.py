@@ -535,3 +535,21 @@ def test_rerun_list_items_start_the_same_way():
     items = [line for line in section(read("ui-integration.md"), "Reruns and state.json").splitlines()
              if line.startswith("- ")]
     assert items and all(line[2].islower() for line in items), [line[:40] for line in items if not line[2].islower()]
+
+
+def test_stamp_is_made_with_the_selection():
+    skill = skill_text()
+    phase7 = skill[skill.index("### Phase 7. Report"):skill.index("## Reruns")]
+    assert "`scripts/report.py stamp` with `--select .legal/evidence/select.json`" in phase7
+    stamp = section(read("report.md"), "Base stamp and changes")
+    command = stamp[stamp.index("report.py stamp .legal/report.json"):]
+    assert "--select .legal/evidence/select.json" in command[:command.index("```")] and "`ruled_out`" in stamp
+    assert "`report.py stamp --select .legal/evidence/select.json`" in section(read("plan.md"), "Plan mode")
+
+
+def test_rerun_assesses_what_became_applicable():
+    phase2 = section(read("applicability.md"), "Changes since the last run")
+    assert "`now_applicable`" in phase2 and "the old `n_a` row is not carried over" in phase2
+    assert "does not show here" in phase2  # the limit: an owner's answer that brings no new reason
+    assert "`now_applicable`" in section(skill_text(), "Reruns")
+    assert "`now_applicable`" in section(read("report.md"), "Chat summary")
