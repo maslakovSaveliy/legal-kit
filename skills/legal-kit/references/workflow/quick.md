@@ -42,7 +42,7 @@ What some of the rules mean here:
 
 In the user's language, in this order:
 
-1. Up to five points, «нет» first, then «не видно без браузера», then «есть». Each point: the status, what is seen and where (page URL, or file:line), the label (`label_text` as the script printed it, unless step 4 names another), the requirement ids.
+1. Up to five points, «нет» first, then «не видно без браузера», then «есть». Each point: the status, what is seen and where (page URL, or file:line), the label (`label_text` as the script printed it, unless the list above names another), the requirement ids.
 2. For an address, the line «JS не выполнялся»: cookies and requests made by scripts were not checked.
 3. What the full run adds: the owner's facts and registries, all requirements, documents and the consent UI, a report.
 4. «Это не юридическая консультация».
