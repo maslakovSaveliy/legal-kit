@@ -55,7 +55,7 @@ def load_managed(root):
             data = json.loads(handle.read().decode("utf-8-sig"))
     except OSError as exc:
         raise StateError("%s cannot be read (%s). %s" % (STATE, exc.strerror or exc, repair))
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:  # RecursionError: brackets nested too deep
         raise StateError("%s is not valid JSON (%s), perhaps after a merge conflict. %s" % (STATE, exc, repair))
     managed = data.get("managed") if isinstance(data, dict) else None
     if not isinstance(managed, list):

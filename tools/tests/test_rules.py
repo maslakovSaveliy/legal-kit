@@ -538,3 +538,22 @@ def test_rules_select_from_stdin(tmp_path):
 def test_rules_top_zero_exits_2(tmp_path):
     result = run_rules(tmp_path, select_out(["ru:t-always"]), "--top", "0")
     assert result.returncode == 2 and "--top" in result.stderr and "unrecognized" not in result.stderr
+
+
+@pytest.mark.parametrize("data", [
+    {"applicable": [], "inputs": "x"}, {"applicable": [], "inputs": {"features": "forms.contact"}},
+    {"applicable": [], "inputs": {"planned": [5]}}, {"applicable": [], "inputs": {"products": [["site"]]}},
+    {"applicable": [{"id": []}]}, {"applicable": [{}]}, {"applicable": ["ru:t-always"]}], ids=repr)
+def test_rules_select_with_wrong_inner_types_exits_2(tmp_path, data):
+    result = run_rules(tmp_path, data)
+    assert result.returncode == 2 and "select.py" in result.stderr and "Traceback" not in result.stderr
+
+
+def test_rules_select_nested_too_deep_exits_2(tmp_path):
+    result = run_stdin("[" * 200000)
+    assert result.returncode == 2 and b"Traceback" not in result.stderr
+
+
+def test_rules_select_without_inputs_still_works(tmp_path):
+    result = run_rules(tmp_path, {"applicable": [{"id": "ru:t-always"}], "inputs": None})
+    assert result.returncode == 0 and "Политика опубликована" in result.stdout

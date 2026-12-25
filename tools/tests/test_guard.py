@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+import unicodedata
 
 import pytest
 
@@ -185,3 +186,31 @@ def test_guard_names_survive_a_console_without_unicode(tmp_path):
     (root / name).write_bytes(b"x")
     result = subprocess.run(command, env=env, capture_output=True)
     assert result.returncode == 0 and b"Traceback" not in result.stderr
+
+
+def test_guard_nested_state_exits_2(tmp_path):
+    result = run(project(tmp_path, state="[" * 200000))
+    assert result.returncode == 2 and ".legal/state.json" in result.stderr  # not 1: no page is known to be missing
+
+
+def test_guard_path_with_half_a_surrogate_pair(tmp_path):
+    text = json.dumps({"managed": entries()}).replace(PAGE, "\\ud800.html")
+    result = run(project(tmp_path, state=text))
+    assert result.returncode == 1 and "/legal/privacy" in result.stderr
+
+
+def test_guard_reads_a_state_with_a_bom_and_upper_case_hashes(tmp_path):
+    managed = [dict(item, sha256=item["sha256"].upper()) for item in entries()]
+    result = run(project(tmp_path, state="\ufeff" + json.dumps({"managed": managed})))
+    assert result.returncode == 0 and result.stderr == ""
+
+
+@pytest.mark.parametrize("recorded, on_disk", [("NFC", "NFD"), ("NFD", "NFC")])
+def test_guard_finds_a_name_in_the_other_unicode_form(tmp_path, recorded, on_disk):
+    name = "страница й.html"
+    data = b"text"
+    managed = [{"path": unicodedata.normalize(recorded, name), "sha256": sha(data), "kind": "page", "route": "/p"}]
+    root = project(tmp_path, managed)
+    (root / unicodedata.normalize(on_disk, name)).write_bytes(data)
+    result = run(root)
+    assert result.returncode == 0 and result.stderr == ""

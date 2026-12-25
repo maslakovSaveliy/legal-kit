@@ -31,7 +31,6 @@ if HERE not in sys.path:
 import _kb  # noqa: E402
 
 import argparse  # noqa: E402
-import json  # noqa: E402
 import re  # noqa: E402
 
 DEFAULT_RULES = os.path.join(os.path.dirname(HERE), "references", "rules")
@@ -216,14 +215,19 @@ def render(picked, lang, stacks, version, today, max_lines):
 def load_select(source):
     """The select.py output from a file, or from stdin for "-"."""
     if source == "-":
-        try:
-            data = json.loads(_kb.decode_bytes(sys.stdin.buffer.read())[0])
-        except ValueError as exc:
-            raise _kb.KbError("stdin is not valid JSON: %s" % exc)
+        data = _kb.parse_json(_kb.decode_bytes(sys.stdin.buffer.read())[0], "stdin")
     else:
         data = _kb.load_json(source)
+    name = "stdin" if source == "-" else source
     if not isinstance(data, dict) or not isinstance(data.get("applicable"), list):
-        raise _kb.KbError("%s: not a select.py output (no applicable list)" % ("stdin" if source == "-" else source))
+        raise _kb.KbError("%s: not a select.py output (no applicable list)" % name)
+    if not all(isinstance(item, dict) and isinstance(item.get("id"), str) for item in data["applicable"]):
+        raise _kb.KbError("%s: not a select.py output (every applicable item needs an id)" % name)
+    inputs = {} if data.get("inputs") is None else data["inputs"]
+    if not isinstance(inputs, dict) or not all(
+            inputs.get(key) is None or (isinstance(inputs[key], list) and all(isinstance(v, str) for v in inputs[key]))
+            for key in ("features", "planned", "products")):
+        raise _kb.KbError("%s: not a select.py output (inputs needs lists of ids)" % name)
     return data
 
 
