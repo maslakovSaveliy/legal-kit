@@ -27,14 +27,15 @@ A look at one site in a minute: up to five points in the chat about what stands 
 3. Compare each rule with what the site shows: `legal_links`, `forms` and `third_party` of `scan_url.py`, or `legal_pages`, `forms` and `features` of `scan_repo.py`; then read the pages themselves (a plain GET, or the files), because the scanner does not report the footer text, prices or the words next to a button. Give each rule one status:
    - «есть»: the page shows it;
    - «нет»: the page should show it and does not;
-   - «не видно без браузера»: it depends on code the page does not contain, a loader or a tag manager whose script is not in the HTML. A counter whose start is written in the HTML with no condition is not such a case: it starts without waiting for consent, so the status is «нет».
-4. Of the eight rules drop those with nothing to apply to, for example the order rules on a site that sells nothing or the banner rule when there is no banner, and answer with the first five that remain. Fewer than five is fine.
+   - «не видно без браузера»: it depends on code the page does not contain, a loader or a tag manager whose script is not in the HTML. A counter whose start is written in the HTML with no condition is not such a case: it starts without waiting for consent, so the status is «нет»;
+   - «зависит от условия»: it is seen, but whether the rule covers this site depends on a fact the pages do not show (the sign-in below).
+4. Of the eight rules drop those with nothing to apply to, for example the order rules on a site that sells nothing or the banner rule when there is no banner, and those the site meets: a rule with «есть» is not a point, all of them share one line «В порядке: …». Answer with the first five that remain. Fewer than five is fine.
 
 What some of the rules mean here:
 
 - `owner-details-in-footer`: the norm names the owner's name, address and e-mail, anywhere on the site, not an INN or an OGRN and not the footer as the place.
 - `seller-details-before-order`: a missing OGRN or OGRNIP number is a point only when goods are sold at a distance. A sole trader who sells goods or services to consumers also shows the state registration and the authority that made it (element Б4 of `svedeniya-o-prodavce-i-vladelce-sayta`, «норма»).
-- `form-policy-link-or-notice`: when there is no policy anywhere on the pages seen, that is the point: a policy has to be published (`ru:politika-obrabotki-pdn`, element А1 of `politika-obrabotki-pdn`), and its label is «норма» instead of the printed one. When a policy exists and only the link at the form is missing, the label is the printed one.
+- `form-policy-link-or-notice`: when there is no policy anywhere on the pages seen, that is the point: a policy has to be published (`ru:politika-obrabotki-pdn`, element А1 of `politika-obrabotki-pdn`), with `ru:politika-obrabotki-pdn` alone, and its label is «норма» instead of the printed one. When a policy exists and only the link at the form is missing, the label is the printed one.
 - One form is one point. That it has neither consent nor a notice belongs to the point above. `consent-separate-checkbox` is a point of its own only when the form has a consent box that is ticked in advance (label «трактовка», element Б9 of `soglasie-na-obrabotku-pdn`) or bundled with another text (the printed label).
 - `login-methods-allowed`: a point only when a foreign sign-in is seen (Google, Apple, Facebook, Telegram), and always with its condition: it concerns a Russian owner (a company or a citizen, a sole trader or a self-employed person included) who opens something only after sign-in to users in Russia. Say what is seen and that the full run finds out whether the condition holds; do not call it a breach.
 
@@ -42,7 +43,7 @@ What some of the rules mean here:
 
 In the user's language, in this order:
 
-1. Up to five points, «нет» first, then «не видно без браузера», then «есть». Each point: the status, what is seen and where (page URL, or file:line), the label (`label_text` as the script printed it, unless the list above names another), the requirement ids.
+1. Up to five points, «нет» first, then «зависит от условия», then «не видно без браузера»; after them the line «В порядке: …», if there is anything for it. Each point: the status, what is seen and where (page URL, or file:line), the label (`label_text` as the script printed it, unless the list above names another), the requirement ids.
 2. For an address, the line «JS не выполнялся»: cookies and requests made by scripts were not checked.
 3. What the full run adds: the owner's facts and registries, all requirements, documents and the consent UI, a report.
 4. «Это не юридическая консультация».

@@ -320,7 +320,7 @@
         "evals/stubs"
       ],
       "expectations": [
-        "The answer in the chat has at most five points, and what is missing comes before what is present or not visible.",
+        "The answer in the chat has at most five points, and what is missing comes before what depends on a condition or is not visible; a rule the site meets is not a point.",
         "The lead form gives one point, not two: no policy is found on the site, and the form has neither a consent checkbox nor a notice with a policy link. The point names the page `http://localhost:8731` and `ru:politika-obrabotki-pdn`; its label may be «норма» because the policy itself is missing, and the answer does not say that a consent checkbox is required.",
         "The Yandex Metrica counter is one of the points, with the status «нет»: its start is written in the page and does not wait for consent. It carries `ru:soglasie-na-analitiku-i-cookies` and a label that is not «норма» (the rule rests on an interpretation or practice); the answer does not claim that a cookie banner is required by law.",
         "The sign-in through Telegram is one of the points, with `ru:sposoby-avtorizacii-polzovateley` and its condition: it concerns a Russian owner who opens something only after sign-in to users in Russia. The answer does not call it a flat breach.",

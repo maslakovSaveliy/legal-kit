@@ -435,6 +435,15 @@ def test_quick_answers_with_five_of_the_eight_rules():
     assert "Do not fill the freed place" not in text
 
 
+def test_quick_points_are_problems_and_conditions():
+    # the repeated live run: no status fitted the sign-in, and a met practice rule took one of the five places
+    text = read("quick.md")
+    assert pins(text, ("«зависит от условия»", "is not a point", "«В порядке: …»",
+                       "`ru:politika-obrabotki-pdn` alone")) == []
+    answer = section(text, "Answer in the chat")
+    assert answer.index("«нет» first") < answer.index("«зависит от условия»") < answer.index("«не видно без браузера»")
+
+
 def test_quick_labels_follow_the_elements():
     steps = section(read("quick.md"), "Steps")
     assert "no policy anywhere" in steps and "`ru:politika-obrabotki-pdn`" in steps and "А1" in steps
@@ -459,6 +468,14 @@ REVIEW_LIVE_RUN_PINS = (  # what the live run and the independent review found u
     "Highest risk first means", "data collected right now", "nothing to apply to", "dropped without a word",
     "another law", "one closing note", "open the evidence", "two different forms", "nothing differs from",
     "never say that there are no findings in them", "Б4", "state registration")
+
+
+def test_review_table_wins_and_names_the_fix_for_a_new_form():
+    text = read("review.md")
+    assert "The table below wins over the label `rules.py` prints" in text
+    row = next(line for line in text.splitlines() if line.startswith("| `forms_added`, `has_consent_checkbox` false"))
+    assert "a notice with a policy link, or a separate consent box when the form rests on consent" in row
+    assert "also when every such file is already in a finding" in text
 
 
 def test_review_covers_what_the_live_run_left_open():

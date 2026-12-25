@@ -41,11 +41,11 @@ What a change does to the legal side of the project: a form without consent, a n
 
 ## What becomes a finding
 
-One fact has one label. It comes from `rules.py`, or from the element that says exactly this in `references/jurisdictions/ru/elements.json` (`method` `norm` is «норма», `practice` is «практика», anything else is «трактовка»). A rule about a page as a whole must not lend its label to a detail.
+One fact has one label. It comes from `rules.py`, or from the element that says exactly this in `references/jurisdictions/ru/elements.json` (`method` `norm` is «норма», `practice` is «практика», anything else is «трактовка»). The table below wins over the label `rules.py` prints. A rule about a page as a whole must not lend its label to a detail.
 
 | In the output | Finding | Requirement | Label |
 |---|---|---|---|
-| `forms_added`, `has_consent_checkbox` false | a new form that asks for personal data has neither consent nor a notice with a policy link next to it | `ru:politika-obrabotki-pdn`, `ru:soglasie-na-obrabotku-pdn` | «трактовка»: the form may rest on a contract, and a link at the form is one way to show the policy (А4 of `soglasie-na-obrabotku-pdn`) |
+| `forms_added`, `has_consent_checkbox` false | a new form that asks for personal data has neither consent nor a notice with a policy link next to it; the fix: a notice with a policy link, or a separate consent box when the form rests on consent | `ru:politika-obrabotki-pdn`, `ru:soglasie-na-obrabotku-pdn` | «трактовка»: the form may rest on a contract, and a link at the form is one way to show the policy (А4 of `soglasie-na-obrabotku-pdn`) |
 | `forms_changed`, consent in `before`, none in `after` | the form lost its consent checkbox: if it rested on consent, nothing replaces it now | `ru:soglasie-na-obrabotku-pdn` | as `rules.py` prints it for `consent-separate-checkbox` |
 | `prechecked` true in `forms_added` or `after` | the consent box is ticked in advance | `ru:soglasie-na-obrabotku-pdn` | «трактовка» (Б9 of `soglasie-na-obrabotku-pdn`) |
 | `features_to_check` with `analytics.*` or `ads.pixels*` | a counter or pixel starts outside the consent loader | `ru:soglasie-na-analitiku-i-cookies` | as `rules.py` prints it |
@@ -59,7 +59,7 @@ One fact has one label. It comes from `rules.py`, or from the element that says 
 
 One problem is one finding, even when several fields show it: a deleted policy, the broken links to it and its entry in `managed_changed` are one.
 
-`managed_changed` with `by_skill` false is not a finding of its own when the change of that file is already one, or changes nothing on the legal side: all such files together get one closing note, «run legal-kit again so that it takes these edits into account», without a requirement.
+`managed_changed` with `by_skill` false is not a finding of its own when the change of that file is already one, or changes nothing on the legal side: all such files together get one closing note, «run legal-kit again so that it takes these edits into account», without a requirement, also when every such file is already in a finding.
 
 Check before calling it a finding:
 
