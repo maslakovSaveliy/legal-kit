@@ -553,3 +553,11 @@ def test_rerun_assesses_what_became_applicable():
     assert "does not show here" in phase2  # the limit: an owner's answer that brings no new reason
     assert "`now_applicable`" in section(skill_text(), "Reruns")
     assert "`now_applicable`" in section(read("report.md"), "Chat summary")
+
+
+def test_skill_intro_and_workflow_agree_with_five_modes():
+    skill = skill_text()
+    intro = skill[skill.index("\n# legal-kit\n"):skill.index("\n## Modes\n")]
+    assert "five modes" in intro and "One run sets up" not in intro
+    assert len([l for l in section(skill, "Modes").splitlines() if l.startswith("- **")]) == 5
+    assert "The phases are for the audit and the plan" in section(skill, "Workflow")

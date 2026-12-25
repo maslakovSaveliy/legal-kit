@@ -6,23 +6,29 @@ Agent Skill для юридического оформления сайта ил
 
 ## Русский
 
-legal-kit за один запуск разбирается, что делает продукт, подбирает применимые требования, пишет юридические документы и интерфейс согласий в стиле проекта и выдаёт отчёт о том, что осталось. Сейчас покрыто право Российской Федерации; другие юрисдикции пока не поддерживаются, структура рассчитана на добавление новых ([пакеты юрисдикций](skills/legal-kit/references/jurisdictions/README.md)).
+legal-kit за один запуск разбирается, что делает продукт, подбирает применимые требования, пишет юридические документы и интерфейс согласий в стиле проекта и выдаёт отчёт о том, что осталось. Между полными запусками он проверяет изменения в коде и быстро смотрит сайт. Сейчас покрыто право Российской Федерации; другие юрисдикции пока не поддерживаются, структура рассчитана на добавление новых ([пакеты юрисдикций](skills/legal-kit/references/jurisdictions/README.md)).
 
-### Что делает за один запуск
+### Что делает полный запуск
 
 1. **Разведка (только чтение).** Код репозитория: стек, функции с файлом и строкой. Живой сайт: DOM, cookie и сетевые запросы до согласия, скриншоты для дизайна. Страницы приложения в сторах. Публичные реестры: ЕГРЮЛ и ЕГРИП, НПД, WHOIS, Банк России; реестр операторов ПДн РКН проверяется через браузер или пользователем.
 2. **Применимые требования.** Из функций и фактов о владельце скилл выбирает требования из базы знаний. Отраслевые требования применяются только при отраслевом признаке и подтверждении владельца, будущие нормы уходят в «Дорожную карту» с датой.
 3. **Один блок подтверждения.** Всё, чего скилл не видит (статус владельца, B2C или B2B, реквизиты, факты для документов), спрашивается одним сообщением, с догадкой скилла и её источником. Ждёт скилл только блокирующих пунктов.
 4. **Документы и интерфейс согласий.** Политика обработки ПДн, согласия, cookie-баннер, оферта, условия возврата, сведения о продавце и другие документы (9 шаблонов и 13 описаний документов без шаблона). Страницы, отдельный чекбокс согласия, баннер, блок в футере и журнал согласий делаются в дизайне и каталогах i18n проекта; журнал согласий только при готовых бэкенде и ORM.
-5. **Отчёт.** `.legal/report-YYYY-MM-DD.md` начинается с блока «Сначала сделайте» (до пяти главных пунктов), дальше разделы «Сделано», «Сделать вам», «Спорно» и «Дорожная карта»; неприменимые требования свёрнуты в конце в «Не относится к продукту». Даты будущих норм из дорожной карты — в `.legal/calendar.ics` для импорта в календарь. На повторном запуске отчёт показывает, что изменилось с прошлого прогона: новые требования и требования, изменившиеся по существу.
+5. **Отчёт.** `.legal/report-YYYY-MM-DD.md` начинается с блока «Сначала сделайте» (до пяти главных пунктов), дальше разделы «Сделано», «Сделать вам», «Спорно» и «Дорожная карта»; неприменимые требования свёрнуты в конце в «Не относится к продукту». Даты будущих норм из дорожной карты — в `.legal/calendar.ics` для импорта в календарь. На повторном запуске отчёт показывает, что изменилось с прошлого прогона: новые требования, требования, изменившиеся по существу, и те, что раньше не относились к продукту, а теперь выбраны по новой причине.
 
-### Три режима
+### Пять режимов
 
 - **Аудит и оформление** — продукт уже есть: всё, что описано выше.
 - **План** — продукта ещё нет или кода почти нет («создаю сайт», «новый проект», «до разработки»). Функции берутся со слов владельца, скилл пишет `.legal/plan.md` — чек-лист для разработки с id требований — и `.legal/RULES.md`, короткие правила для агента, который пишет код. Готовит черновики документов, но в код ничего не встраивает. С вашего согласия добавляет в `CLAUDE.md`, `AGENTS.md` или `.cursor/rules` одну строку со ссылкой на `RULES.md`.
 - **Фича** — в проект прямо сейчас добавляют одну функцию («добавляю оплату ЮKassa», «пишу Telegram-бота»): скилл отдаёт правила для неё из библиотеки `references/rules/`, без полного отчёта.
+- **Проверка изменений** — юридический вопрос к diff, ветке или pull request («проверь PR», «что сломал этот diff по 152-ФЗ»). `scan_diff.py` сравнивает два состояния git и показывает новые и изменённые формы, счётчики, пропавшие ИНН и ОГРН, удалённые юридические страницы; остальное скилл дочитывает в самом diff. Ответ в чате: файл и строка, правило, id требования. Нужен git.
+- **Быстрая проверка** — «быстро глянь сайт»: до пяти пунктов в чате о том, что видно на страницах. Без вопросов и без файлов, JS не выполняется.
 
-Боты и мини-приложения в Telegram и MAX — отдельный тип продукта (`bot`). Повторный аудит сравнивает план с кодом («План и факт»), а в конце каждого прогона скилл предлагает, что ещё можно улучшить, или пишет «Критичного нет».
+Боты и мини-приложения в Telegram и MAX — отдельный тип продукта (`bot`). Повторный аудит сравнивает план с кодом («План и факт»), а в конце аудита и плана скилл предлагает, что ещё можно улучшить, или пишет «Критичного нет».
+
+### Проверка в CI
+
+Если попросить или принять это предложение после аудита, скилл положит в проект `.legal/guard.py`. Это копия скрипта `guard.py`: ему нужны только Python 3 и закоммиченный `.legal/state.json`. Если файла юридической страницы нет, сборка падает (код 1). Если страницу, форму, баннер или футер изменили после скилла, скрипт предупреждает, но сборку не роняет. Правильность текста он не проверяет. Команду для GitHub Actions, GitLab CI или pre-commit скилл даёт в «Сделать вам», в настройки CI её добавляете вы.
 
 ### Чего не делает
 
@@ -32,6 +38,8 @@ legal-kit за один запуск разбирается, что делает
 - Не обходит капчу, гео-блок и вход через Госуслуги, не просит паспортные данные и логины Госуслуг: такую проверку передаёт вам.
 - Не вводит данные и не отправляет формы на живом сайте и в сторах; в баннере согласия допускает только «Отклонить».
 - Никогда не коммитит и не пушит. Правит проект только на чистом дереве или с вашего согласия, зависимости не ставит.
+- При проверке изменений только читает git: не делает `fetch` и `checkout`, не меняет файлы и ничего не публикует в pull request. Комментарий отправит, только если вы попросите и подтвердите текст.
+- Не правит настройки CI вашего проекта.
 - Не выдумывает реквизиты и факты: они берутся из `.legal/answers.json`, запроса, самого продукта или реестра, остальное остаётся пунктом в «Сделать вам».
 - Покрывает только право РФ. Для другой юрисдикции скилл скажет, что она не поддерживается, и не будет писать документы.
 
@@ -77,6 +85,14 @@ npx skills add maslakovSaveliy/legal-kit
 
 > Добавляю оплату через ЮKassa в Telegram-бота магазина — что сделать с чеком и согласиями?
 
+Изменения перед PR:
+
+> Проверь мои изменения перед PR: не сломал ли я что-нибудь по 152-ФЗ? Ничего не правь.
+
+Быстрая проверка:
+
+> Быстро глянь https://example.ru — что бросается в глаза по российскому закону?
+
 ### Что появится в проекте
 
 Всё, что скилл хранит, лежит в `.legal/`:
@@ -91,6 +107,7 @@ npx skills add maslakovSaveliy/legal-kit
 | `.legal/paste/<platform>/` | готовые к вставке материалы, если репозитория нет, сайт на конструкторе или у приложения нет сайта для документов |
 | `.legal/calendar.ics` | даты будущих норм из дорожной карты отчёта, для импорта в календарь |
 | `.legal/archive/<doc>/` | прежние редакции публичных документов; только дополняется, коммитится вместе с проектом |
+| `.legal/guard.py` | проверка для CI, что файлы юридических страниц на месте; только если вы её попросили или приняли |
 | `.legal/.gitignore` | создаётся при первой записи; скрывает `answers.json` и `evidence/` |
 
 Кроме того, `.legal/state.json` (файлы, которые создал или изменил скилл), `.legal/sources.json` (источники, найденные во время запуска) и `.legal/evidence/` (вывод сканеров и скриншоты). Правки в коде проекта остаются в рабочем дереве без коммита.
@@ -109,7 +126,7 @@ python3 tools/build_knowledge.py --wiki <путь к вашей копии ис�
 
 ### Оценка качества
 
-В `evals/evals.json` 16 сценариев (лендинг, магазин на Next.js, SaaS на NestJS и React, приложения на Expo, Flutter и Swift, школа на Django, проверка только по адресу, подсказка-инъекция на странице, отраслевой случай, Telegram-бот, план для пустого проекта, повторный аудит «план и факт», быстрая проверка по адресу, проверка изменений перед PR) с фикстурами в `evals/fixtures/` и офлайн-ответами реестров в `evals/stubs/`. `evals/triggers.json` — 30 запросов для проверки описания скилла (16 должны его запускать, 14 нет).
+В `evals/evals.json` 16 сценариев (лендинг, магазин на Next.js, SaaS на NestJS и React, приложения на Expo, Flutter и Swift, школа на Django, проверка только по адресу, подсказка-инъекция на странице, отраслевой случай, Telegram-бот, план для пустого проекта, повторный аудит «план и факт», быстрая проверка по адресу, проверка изменений перед PR) с фикстурами в `evals/fixtures/` и офлайн-ответами реестров в `evals/stubs/`. `evals/triggers.json` — 36 запросов для проверки описания скилла (20 должны его запускать, 16 нет).
 
 Итерация 1 (прогоны Sonnet, оценка ожиданий сценариев тоже Sonnet): со скиллом выполнено 75 из 98 ожиданий (77%) в 8 сценариях; без скилла 7 из 28 (25%) в 2 сценариях; со скиллом в тех же двух сценариях 21 из 28 (75%). Выборка маленькая, оценку ставила модель, после итерации 1 скилл дорабатывался, журналы прогонов в репозиторий не входят. Детерминированная проверка `check_run.py` нашла нарушения в 7 из 8 прогонов со скиллом той итерации.
 
@@ -137,23 +154,29 @@ python -m pytest tools/tests -q
 
 ## English
 
-legal-kit sets up the legal side of a product in one run: it finds out what the product does, selects the requirements that apply, writes the legal documents and the consent UI in the project's own design, and reports what is left. Today it covers the law of the Russian Federation; other jurisdictions are not supported yet, and the structure is built to add them ([jurisdiction packs](skills/legal-kit/references/jurisdictions/README.md)).
+legal-kit sets up the legal side of a product in one run: it finds out what the product does, selects the requirements that apply, writes the legal documents and the consent UI in the project's own design, and reports what is left. Between full runs it reviews code changes and takes a quick look at a site. Today it covers the law of the Russian Federation; other jurisdictions are not supported yet, and the structure is built to add them ([jurisdiction packs](skills/legal-kit/references/jurisdictions/README.md)).
 
-### What one run does
+### What a full run does
 
 1. **Recon (read-only).** The repository: stacks, features with file and line. The live site: DOM, cookies and network requests before consent, screenshots for the design. App store listings. Public registries: the company and sole-trader registers (EGRUL/EGRIP), the self-employed status (NPD), WHOIS, the Bank of Russia; the Roskomnadzor register of personal-data operators is checked through a browser or by the user.
 2. **Applicable requirements.** From the features and the owner's facts the skill selects requirements from the knowledge base. Sector rules apply only with a sector sign and the owner's confirmation; future norms go to the roadmap with their date.
 3. **One confirmation block.** Whatever the skill cannot see (owner status, B2C or B2B, requisites, facts for the documents) is asked in a single message, each item with the skill's guess and its source. The run waits only for blocking items.
 4. **Documents and consent UI.** Privacy policy, consents, cookie banner, public offer, refund terms, seller details and other documents (9 templates and 13 specs of documents without a template). Pages, a separate consent checkbox, a banner, a footer block and a consent log follow the project's design and i18n catalogs; the consent log only on an existing backend and ORM.
-5. **Report.** `.legal/report-YYYY-MM-DD.md` opens with «Сначала сделайте» (do first: up to five top items), then the sections «Сделано» (done), «Сделать вам» (to do on your side), «Спорно» (disputed) and «Дорожная карта» (roadmap); requirements that do not apply are folded at the end under «Не относится к продукту». The roadmap's future norm dates go to `.legal/calendar.ics` for a calendar app. On a rerun the report shows what changed since the last run: new requirements and requirements changed in substance.
+5. **Report.** `.legal/report-YYYY-MM-DD.md` opens with «Сначала сделайте» (do first: up to five top items), then the sections «Сделано» (done), «Сделать вам» (to do on your side), «Спорно» (disputed) and «Дорожная карта» (roadmap); requirements that do not apply are folded at the end under «Не относится к продукту». The roadmap's future norm dates go to `.legal/calendar.ics` for a calendar app. On a rerun the report shows what changed since the last run: new requirements, requirements changed in substance, and those that did not apply before and are now selected for a new reason.
 
-### Three modes
+### Five modes
 
 - **Audit and setup**: the product exists; everything described above.
 - **Plan**: the product is not built yet or the code is nearly empty ("new project", "build checklist", «создаю сайт»). Features come from the owner's words; the skill writes `.legal/plan.md`, a development checklist with requirement ids, and `.legal/RULES.md`, short rules for the agent that writes the code. It drafts documents but integrates nothing. With your OK it adds one line linking `RULES.md` to `CLAUDE.md`, `AGENTS.md` or `.cursor/rules`.
 - **Feature**: one function is being added now ("adding YooKassa payments", "writing a Telegram bot"): the skill gives the rules for it from the `references/rules/` library, without a full report.
+- **Review**: a legal question about a diff, a branch or a pull request ("legal review of my changes", «проверь PR»). `scan_diff.py` compares two git states and lists new and changed forms, counters, INN and OGRN numbers that are gone and deleted legal pages; the skill reads the rest in the diff itself. The answer is in the chat: file and line, the rule, the requirement id. It needs git.
+- **Quick check**: "take a quick look at my site": up to five points in the chat about what the pages show. It asks nothing, writes no files and does not execute JavaScript.
 
-Bots and mini apps in Telegram and MAX are a product kind of their own (`bot`). A rerun audit compares the plan with the code ("plan vs fact"), and every run ends with what can be improved, or says "nothing critical".
+Bots and mini apps in Telegram and MAX are a product kind of their own (`bot`). A rerun audit compares the plan with the code ("plan vs fact"), and the audit and the plan end with what can be improved, or say "nothing critical".
+
+### Check in CI
+
+When you ask for it or accept the suggestion after an audit, the skill puts `.legal/guard.py` into the project. It is a copy of the script `guard.py` and needs only Python 3 and the committed `.legal/state.json`. When a file of a legal page is missing, the build fails (exit 1). When a page, a form, the banner or the footer was changed after the skill wrote it, the script warns and the build passes. It does not judge whether the text is right. The command for GitHub Actions, GitLab CI or pre-commit is in «Сделать вам»; you add it to the CI settings yourself.
 
 ### What it does not do
 
@@ -163,6 +186,8 @@ Bots and mini apps in Telegram and MAX are a product kind of their own (`bot`). 
 - It does not bypass a captcha, a geo-block or the Gosuslugi login, and never asks for passport data or Gosuslugi credentials: such a lookup is handed to you.
 - It enters no data and submits no forms on the live site or in stores; on a consent banner it only allows "Reject".
 - It never commits or pushes. It edits the project only on a clean tree or with your OK, and installs no dependencies.
+- A review only reads git: no `fetch`, no `checkout`, no changed files, nothing posted to the pull request. It sends a comment only when you ask for one and confirm its text.
+- It does not edit your project's CI settings.
 - It does not invent requisites or facts: they come from `.legal/answers.json`, the prompt, the product itself or a registry; the rest becomes an item in «Сделать вам».
 - It covers Russian law only. For another jurisdiction it says so plainly and drafts nothing.
 
@@ -208,6 +233,14 @@ One feature:
 
 > I'm adding YooKassa payments to the shop's Telegram bot — what do I do about the receipt and the consents?
 
+Changes before a PR:
+
+> Review my changes before the PR: did I break anything under 152-FZ? Don't change anything.
+
+A quick check:
+
+> Take a quick look at https://example.com: what stands out under Russian law?
+
 ### What lands in your project
 
 Everything the skill keeps lives in `.legal/`:
@@ -222,6 +255,7 @@ Everything the skill keeps lives in `.legal/`:
 | `.legal/paste/<platform>/` | paste-ready artifacts when there is no repo, the site runs on a no-code platform, or the app has no website for its documents |
 | `.legal/calendar.ics` | future norm dates of the report's roadmap, to import into a calendar |
 | `.legal/archive/<doc>/` | previous editions of the public documents; append-only, committed with the project |
+| `.legal/guard.py` | the check for CI that the files of the legal pages are in place; only when you asked for it or accepted it |
 | `.legal/.gitignore` | created on the first write; hides `answers.json` and `evidence/` |
 
 Also `.legal/state.json` (the files the skill created or edited), `.legal/sources.json` (sources found during the run) and `.legal/evidence/` (scanner output and screenshots). Edits to the project's code stay in the working tree, uncommitted.
@@ -240,7 +274,7 @@ python3 tools/build_knowledge.py --wiki <path to your copy of the source base> -
 
 ### Evaluation
 
-`evals/evals.json` holds 16 scenarios (a landing page, a Next.js shop, a NestJS and React SaaS, Expo, Flutter and Swift apps, a Django school, a URL-only audit, a page with an injected prompt, a sector case, a Telegram bot, a plan for an empty project, a rerun with plan vs fact, a quick check by address, a review of changes before a PR) with fixtures in `evals/fixtures/` and offline registry answers in `evals/stubs/`. `evals/triggers.json` has 30 queries that test the skill's description (16 should trigger it, 14 should not).
+`evals/evals.json` holds 16 scenarios (a landing page, a Next.js shop, a NestJS and React SaaS, Expo, Flutter and Swift apps, a Django school, a URL-only audit, a page with an injected prompt, a sector case, a Telegram bot, a plan for an empty project, a rerun with plan vs fact, a quick check by address, a review of changes before a PR) with fixtures in `evals/fixtures/` and offline registry answers in `evals/stubs/`. `evals/triggers.json` has 36 queries that test the skill's description (20 should trigger it, 16 should not).
 
 Iteration 1 (Sonnet runs, expectations also graded by Sonnet): with the skill 75 of 98 expectations passed (77%) across 8 scenarios; without it 7 of 28 (25%) across 2 scenarios; with the skill on those same two scenarios 21 of 28 (75%). The sample is small, a model did the grading, the skill was revised after iteration 1, and the run logs are not part of the repository. The deterministic `check_run.py` found violations in 7 of the 8 with-skill runs of that iteration.
 

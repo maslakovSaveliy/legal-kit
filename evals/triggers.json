@@ -28,5 +28,11 @@
   {"query": "Оптимизируй бандл Next.js и ускорь загрузку страницы каталога", "should_trigger": false},
   {"query": "Fix the aiogram webhook that returns 502 behind nginx", "should_trigger": false},
   {"query": "Напиши Telegram-бота, который присылает прогноз погоды в чат", "should_trigger": false},
-  {"query": "Set up a GDPR cookie banner for our EU-only marketing site", "should_trigger": false}
+  {"query": "Set up a GDPR cookie banner for our EU-only marketing site", "should_trigger": false},
+  {"query": "Проверь мой PR: не сломал ли он согласия и реквизиты по 152-ФЗ", "should_trigger": true},
+  {"query": "Review this diff of our shop for Russian customers: did we lose the consent checkbox or the policy links?", "should_trigger": true},
+  {"query": "Быстро глянь https://shop.example.test — что бросается в глаза по российскому закону?", "should_trigger": true},
+  {"query": "Quick legal check of my landing page for Russian users, just the top issues", "should_trigger": true},
+  {"query": "Review my pull request: I refactored the auth module, look for bugs", "should_trigger": false},
+  {"query": "Быстро проверь, почему главная страница долго открывается", "should_trigger": false}
 ]

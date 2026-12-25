@@ -1,6 +1,6 @@
 ---
 name: legal-kit
-description: "Legal side of a website, app or Telegram/MAX bot under Russian law, in three modes: audit an existing product (code, live site, stores and registries; documents and consent UI in the project's design; a report), plan a product before it is built (a checklist .legal/plan.md and rules for the coding agent .legal/RULES.md), or give the rules for one feature being added now. Use for products with Russian users or a Russian owner (company, sole trader, self-employed): privacy policy, personal-data consent, cookie banner, public offer, receipts, requisites, consent log. Keywords: 152-FZ, ZoZPP, Roskomnadzor, new project, build checklist, adding payments, telegram bot, 152-ФЗ, ЗоЗПП, РКН, юридическое оформление сайта, создаю сайт, новый проект, до разработки, перед запуском, пишу форму, добавляю оплату, делаю бота, политика ПДн, согласие на обработку ПДн, cookie-баннер, публичная оферта. Russia only for now. Not for GDPR-, CCPA- or US-terms-only requests, contracts, tax questions, or styling an existing banner."
+description: "Legal side of a website, app or Telegram/MAX bot under Russian law. Modes: audit an existing product (code, live site, stores, registries; documents and consent UI in the project's design; a report); plan a new project before coding (.legal/plan.md, .legal/RULES.md); rules for one feature being added now (form, payment, bot); review of a diff or pull request for legal regressions; quick check of a site, up to five points in the chat. Use for products with Russian users or a Russian owner (company, sole trader, self-employed): privacy policy, personal-data consent, cookie banner, public offer, receipts, requisites, consent log. Keywords: 152-FZ, Roskomnadzor, 152-ФЗ, ЗоЗПП, РКН, юридическое оформление сайта, политика ПДн, согласие на обработку ПДн, cookie-баннер, публичная оферта. Russia only for now. Not for GDPR-, CCPA- or US-terms-only requests, contracts, tax questions, general code review, or styling an existing banner."
 license: MIT
 metadata:
   version: "0.4.1"
@@ -8,7 +8,7 @@ metadata:
 
 # legal-kit
 
-One run sets up the legal side of a product (a site, a web or mobile app, or a bot or mini app in Telegram or MAX): find out what it does (code, live site, app stores, public registries), select the requirements that apply, ask the owner only what cannot be seen, write the documents and the consent UI in the project's own design, and report what is left.
+legal-kit works on the legal side of a product (a site, a web or mobile app, or a bot or mini app in Telegram or MAX) in five modes. The main one, the audit, does the whole job in one run: find out what it does (code, live site, app stores, public registries), select the requirements that apply, ask the owner only what cannot be seen, write the documents and the consent UI in the project's own design, and report what is left. The other four are narrower: a plan before the code is written, the rules for one feature, a review of a diff, a quick check of a site.
 
 ## Modes
 
@@ -97,7 +97,7 @@ They print JSON, except `render`, `rules.py` (JSON with `--json`) and `kb.py car
 
 ## Workflow
 
-Run the phases in order. Phases 0 to 4 never touch the project's files outside `.legal/`. The run stops for the user at two points only: the start questions (phase 0) and the blocking items of the confirmation block (phase 3). Phases 1, 2, 4, 5, 6 and 7 never wait; anything learned later goes to the report.
+The phases are for the audit and the plan; run them in order. The modes `feature`, `quick` and `review` follow their own procedure ([Modes](#modes)). Phases 0 to 4 never touch the project's files outside `.legal/`. The run stops for the user at two points only: the start questions (phase 0) and the blocking items of the confirmation block (phase 3). Phases 1, 2, 4, 5, 6 and 7 never wait; anything learned later goes to the report.
 
 ### Phase 0. Intake
 
