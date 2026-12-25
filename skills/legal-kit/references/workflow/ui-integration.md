@@ -107,7 +107,7 @@ The gate waits for no document: with `apply_changes` and `block_counters` both `
 |---|---|
 | counter and SDK starts moved into the loader or wrapper | nothing |
 | banner with its settings | only its own texts: the banner, the switches and the analytics consent text they rest on have no unresolved `{{…}}` |
-| cookie notice page | its own unresolved placeholders |
+| cookie notice page | the banner, whose settings it describes, and its own unresolved `{{…}}` |
 | link that reopens the choice | the banner |
 
 - Links to pages that wait: on a site that has no policy page yet, the policy link is left out of the banner, the analytics consent text and the cookie notice together with the words that refer to it; a link to a cookie notice that waits is left out the same way. A link never leads to a missing page. «Сделать вам» names the links to add once the pages are published.

@@ -642,6 +642,8 @@ def test_banner_waits_only_for_its_own_texts():
     assert "keeps these texts waiting with the policy" not in drafts
     assert "the form texts (a notice, a consent checkbox) wait with the policy" in drafts
     assert "ui-integration.md#counters-and-the-banner" in drafts
+    assert "wait only for unknown values of their own" in drafts
+    assert "| cookie notice page | the banner, whose settings it describes, and its own" in rule
 
 
 def test_removing_an_unresolved_text_never_brings_a_counter_back():
