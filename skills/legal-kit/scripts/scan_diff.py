@@ -19,18 +19,23 @@ Prints JSON; paths are relative to ROOT:
                         also, for each form of forms_added and forms_changed (after), the forms.*, auth.* and
                         commerce.* features of its file, or forms.generic when there are none and the form has a
                         field
-  only_in_legal_pages   features whose new matches all lie in legal texts (a policy names the counter) and that no
-                        new or changed form needs: left out of features_to_check, not out of features_added
+  only_in_legal_pages   features whose new matches are all words of a legal text (a policy names the counter) and
+                        that no new or changed form needs: left out of features_to_check, not out of
+                        features_added. Only markup and plain text count, and there only what stands outside
+                        scripts, forms, template code and every tag but a link; in doubt it is a feature to check
   forms_added, forms_changed, forms_removed
                         forms as scan_repo.py describes them, compared by fields, consent checkbox and its
-                        pre-checked state; a form that only moved is in none of the lists
+                        pre-checked state; a form that only moved is in none of the lists. The rest of one file is
+                        paired as changed by the fields the forms share; two forms without a common field only
+                        when the file has no other candidate, so a pair can still be two different forms
   legal_pages_added, legal_pages_removed
                         [{"file", "kind"}]; a page that moved is in both
-  managed_changed       files of .legal/state.json (of the working tree) that were modified or deleted; by_skill:
-                        the file is what the skill last wrote (the sha256 matches)
+  managed_changed       files of .legal/state.json, as the head and the base have it, that were modified or
+                        deleted; by_skill: the file is what the skill last wrote (the sha256 matches, whatever the
+                        line endings)
   requisites_removed    INN and OGRN/OGRNIP with a correct check digit that were in the file and are now neither in
                         it nor in another changed file
-  warnings              what could not be compared
+  warnings              changed files that were not compared, one line per reason, and what else went wrong
 
 Limits: scan_repo.py keeps at most 5 matches per file and 30 per feature. Runs only git commands that read
 (rev-parse, merge-base, diff, ls-files, ls-tree, cat-file), never fetches and does not touch the index.
@@ -49,16 +54,17 @@ import _kb  # noqa: E402  (must come first: it protects the stdlib `select` modu
 
 import argparse  # noqa: E402
 import contextlib  # noqa: E402
-import hashlib  # noqa: E402
 import posixpath  # noqa: E402
 import re  # noqa: E402
 import shutil  # noqa: E402
+import signal  # noqa: E402
 import subprocess  # noqa: E402
 import tempfile  # noqa: E402
 import unicodedata  # noqa: E402
 from collections import Counter  # noqa: E402
 
 import check_docs  # noqa: E402
+import guard  # noqa: E402
 import scan_repo  # noqa: E402
 
 BASE_REFS = ("origin/HEAD", "origin/main", "origin/master", "main", "master")
@@ -68,6 +74,20 @@ FILE_MODES = {"100644", "100755", "100664"}  # not a symlink (120000), not a sub
 KEY_RE = re.compile(r"""(?<![A-Za-z0-9])(inn|ogrnip|ogrn)["']?\s*[:=]\s*["'`]?(\d{10,15})(?!\d)""")
 # Kinds of legal pages that are not legal texts: a form or a counter there is a real one
 LIVE_KINDS = {"contacts"}
+# Files that can be a legal text at all: a component or a route named after a legal page is code
+TEXT_EXTS = {".html", ".htm", ".md", ".mdx", ".txt", ".php", ".twig", ".njk", ".liquid", ".hbs", ".ejs", ".erb",
+             ".jinja", ".j2"}
+# What a legal text cannot be: scripts and forms with their content, template code, JSX and imports of .mdx, and
+# every tag but a link and a meta tag (a tag with an event handler is code whatever its name)
+LIVE_RE = re.compile(
+    r"<script\b.*?(?:</script\s*>|\Z)|<form\b.*?(?:</form\s*>|\Z)|<\?.*?(?:\?>|\Z)|<%.*?(?:%>|\Z)|\{%.*?(?:%\}|\Z)"
+    r"|\{\{.*?(?:\}\}|\Z)|^(?:import|export)\b[^\n]*|<(?!/|!|https?:|(?:a|meta)[\s>])[a-z][^>]*(?:>|\Z)"
+    r"|<(?:a|meta)\s[^<>]*?\son[a-z]+\s*=[^>]*(?:>|\Z)", re.I | re.S | re.M)
+MAX_LISTED = 10
+SKIPPED_DIR, TOO_LARGE, SUBMODULE, SYMLINK, NO_CONTENT, NOT_WRITTEN, SAME_NAME, NOT_FOUND = (
+    "they lie in folders the scanner skips", "larger than 1 MB", "a submodule or another repository",
+    "a symbolic link", "their content is not in this clone", "the temporary folder cannot hold such a name",
+    "their names differ only in case", "not found on disk under this name")
 FORM_FEATURES = ("forms.", "auth.", "commerce.")  # what a form can stand for in the catalog
 
 
@@ -75,15 +95,25 @@ FORM_FEATURES = ("forms.", "auth.", "commerce.")  # what a form can stand for in
 # git, read-only
 # --------------------------------------------------------------------------
 
+# Set while git runs a hook (`git rev-parse --local-env-vars`): they would point git at another repository
+REPOSITORY_ENV = {
+    "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_GRAFT_FILE",
+    "GIT_SHALLOW_FILE", "GIT_REPLACE_REF_BASE", "GIT_NO_REPLACE_OBJECTS", "GIT_IMPLICIT_WORK_TREE",
+    "GIT_INTERNAL_SUPER_PREFIX",
+}
+
+
 def git_command(args):
     # core.fsmonitor=false: a scan must not start the project's file-watching daemon or hook
     return ["git", "-c", "core.fsmonitor=false", *args]
 
 
 def git_env():
-    env = {key: value for key, value in os.environ.items()
-           if key not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX")}  # ROOT names the repository
-    env.update(GIT_OPTIONAL_LOCKS="0", GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0", LC_ALL="C")
+    env = {key: value for key, value in os.environ.items() if key not in REPOSITORY_ENV}  # ROOT names the repository
+    # git before 2.45 does not know GIT_NO_LAZY_FETCH; without an allowed protocol it cannot fetch a missing blob either
+    env.update(GIT_OPTIONAL_LOCKS="0", GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="none", GIT_TERMINAL_PROMPT="0",
+               LC_ALL="C")
     return env
 
 
@@ -232,6 +262,31 @@ def read_blobs(root, wanted):
 # The two states
 # --------------------------------------------------------------------------
 
+class Missed:
+    """Changed files that were not compared, by reason. Nothing is noted for .legal/ and for files whose content is
+    never read (secrets, lock files, binary and generated files)."""
+
+    def __init__(self, changed):
+        self.changed = changed
+        self.names = {}
+
+    def note(self, reason, name):
+        if name in self.changed and not name.startswith(".legal/") and not unread(name):
+            self.names.setdefault(reason, set()).add(name)
+
+    def warnings(self):
+        lines = []
+        for reason, names in sorted(self.names.items()):
+            names = sorted(names)
+            more = " and %d more" % (len(names) - MAX_LISTED) if len(names) > MAX_LISTED else ""
+            lines.append("not compared, %s: %s%s" % (reason, ", ".join(names[:MAX_LISTED]), more))
+        return lines
+
+
+def in_skipped_dir(name):
+    return bool(scan_repo.SKIP_DIRS & set(name.split("/")[:-1]))
+
+
 def writable(name):
     """False for a path the scanner would not read or that would leave the temporary folder."""
     parts = name.split("/")
@@ -247,30 +302,46 @@ def unread(name):
                 or scan_repo.SKIP_NAME_RE.search(base))
 
 
-def write_blobs(root, entries, names, target, warnings):
+def write_blobs(root, entries, names, target, missed):
     """Write the files ``names`` of a commit into the folder ``target`` for the scanner.
 
     Symlinks, submodules, skipped folders and paths that leave the folder are left out; a secret, a binary file and
     a file over 1 MB become empty files, so that only their name is seen."""
-    chosen = [(name, entries[name][1]) for name in names
-              if name in entries and entries[name][0] in FILE_MODES and writable(name)]
+    chosen = []
+    for name in names:
+        if name not in entries:
+            continue
+        mode, oid = entries[name]
+        if in_skipped_dir(name):
+            missed.note(SKIPPED_DIR, name)
+        elif mode not in FILE_MODES:
+            missed.note(SYMLINK if mode == "120000" else SUBMODULE, name)
+        elif writable(name):
+            chosen.append((name, oid))
+        else:
+            missed.note(NOT_WRITTEN, name)
     sizes = blob_sizes(root, [oid for name, oid in chosen if not unread(name)])
 
     def write(name, data):
         full = os.path.join(target, *name.split("/"))
         try:
             os.makedirs(os.path.dirname(full), exist_ok=True)
-            with open(full, "wb") as handle:
+            with open(full, "xb") as handle:
                 handle.write(data)
-        except OSError as exc:  # two names that differ in case only, or a name too long for this disk
-            warnings.append("%s of the commit was not compared: %s" % (name, exc.strerror or exc))
+        except FileExistsError:  # this disk takes both names for one file
+            missed.note(SAME_NAME, name)
+        except OSError:
+            missed.note(NOT_WRITTEN, name)
 
     full_blobs = []
     for name, oid in chosen:
-        if unread(name) or sizes.get(oid, 0) > scan_repo.MAX_FILE_BYTES:
+        if unread(name):
             write(name, b"")
         elif oid not in sizes:
-            warnings.append("%s of the commit was not compared: its content is not in this clone" % name)
+            missed.note(NO_CONTENT, name)
+        elif sizes[oid] > scan_repo.MAX_FILE_BYTES:
+            missed.note(TOO_LARGE, name)
+            write(name, b"")
         else:
             full_blobs.append((name, oid))
     for name, data in read_blobs(root, full_blobs):
@@ -281,27 +352,63 @@ class State:
     """Some files of one state, readable in a folder: the project itself or blobs written out."""
 
     def __init__(self, folder, names=None):
+        """``names``: the paths git gives for the files to read; None means every file of the folder."""
         self.folder = folder
-        self.names = None if names is None else set(names)  # None: every file of the folder
+        self.names = names
+        if names is not None:
+            self.names = self.on_disk(set(names))
+
+    def on_disk(self, names):
+        """{path on disk: path in git}. On a case-insensitive disk a file can carry a name git does not know yet."""
+        walked = {nfc(rel): full for rel, full, _ in scan_repo.walk(self.folder)}
+        found = {name: name for name in names & set(walked)}
+        folded = {}
+        for name in set(walked) - names:
+            folded.setdefault(name.lower(), []).append(name)
+        for name in sorted(names - set(walked)):
+            for other in folded.get(name.lower(), ()):
+                try:
+                    if os.path.samefile(os.path.join(self.folder, *name.split("/")), walked[other]):
+                        found[other] = name
+                except OSError:
+                    pass
+        return found
 
     def has(self, rel):
         return self.names is None or nfc(rel) in self.names
 
+    def name(self, rel):
+        return nfc(rel) if self.names is None else self.names[nfc(rel)]
+
     def scan(self, catalog):
         result = scan_repo.scan(self.folder, catalog, only=self.has)
         for item in result["forms"] + result["legal_pages"] + [e for f in result["features"] for e in f["evidence"]]:
-            item["file"] = nfc(item["file"])
+            item["file"] = self.name(item["file"])
         return result
 
-    def texts(self):
+    def texts(self, missed):
         """{path: text} of the files that may be read."""
         found = {}
         for rel, full, size in scan_repo.walk(self.folder):
-            if self.has(rel) and not unread(rel) and size <= scan_repo.MAX_FILE_BYTES:
-                text = scan_repo.read_text(full)
-                if text is not None:
-                    found[nfc(rel)] = text
+            if not self.has(rel) or unread(rel):
+                continue
+            if size > scan_repo.MAX_FILE_BYTES:
+                missed.note(TOO_LARGE, self.name(rel))
+                continue
+            text = scan_repo.read_text(full)
+            if text is not None:
+                found[self.name(rel)] = text
         return found
+
+
+def working_tree(root, names, missed):
+    """The State of the changed files on disk; what the scanner cannot see there is noted."""
+    state = State(root, names)
+    for name in set(names) - set(state.names.values()):
+        full = os.path.join(root, *name.split("/"))
+        missed.note(SKIPPED_DIR if in_skipped_dir(name) else SYMLINK if os.path.islink(full)
+                    else SUBMODULE if os.path.isdir(full) else NOT_FOUND, name)
+    return state
 
 
 # --------------------------------------------------------------------------
@@ -319,8 +426,44 @@ def new_matches(before, after):
     return [item for item in after if (item["match"],) in grown and (item["file"], item["match"]) in in_file]
 
 
-def compare_features(before, after, unchanged):
-    """The four feature lists; ``unchanged()`` gives the feature ids of the files that did not change."""
+def live_matches(name, text, catalog):
+    """{feature id: matches} of the parts of a markup file that are not words of a text: scripts, forms, tags."""
+    parts = LIVE_RE.finditer(text)
+    masked, end = [], 0
+    for part in parts:
+        masked += [re.sub(r"[^\n]", " ", text[end:part.start()]), part.group(0)]
+        end = part.end()
+    masked = "".join(masked)
+    evidence = {}
+    flags = scan_repo.feature_flags(name, os.path.splitext(name)[1].lower(), text, False)
+    scan_repo.scan_features(catalog, name, masked, flags, scan_repo.LineIndex(masked), evidence)
+    return {feature_id: match_counts(items, "match") for feature_id, items in evidence.items()}
+
+
+def words_only(catalog_path, old_texts, new_texts):
+    """words_only(...)(feature_id, name): the file names the feature only in its text, and no more in its code than
+    before."""
+    cache = {}
+
+    def live(name, texts, side):
+        if (name, side) not in cache:
+            if "catalog" not in cache:
+                cache["catalog"] = _kb.load_catalog(catalog_path)
+            cache[name, side] = live_matches(name, texts.get(name, ""), cache["catalog"])
+        return cache[name, side]
+
+    def check(feature_id, name):
+        if os.path.splitext(name)[1].lower() not in TEXT_EXTS or name not in new_texts:
+            return False
+        now = live(name, new_texts, "new").get(feature_id, Counter())
+        return not now - live(name, old_texts, "old").get(feature_id, Counter())
+
+    return check
+
+
+def compare_features(before, after, unchanged, is_text):
+    """The four feature lists; ``unchanged()`` gives the feature ids of the files that did not change,
+    ``is_text(feature id, file)`` tells a mention in a legal text from code."""
     old = {f["id"]: f["evidence"] for f in before["features"]}
     new = {f["id"]: f["evidence"] for f in after["features"]}
     elsewhere = unchanged() if set(old) != set(new) else set()
@@ -329,7 +472,9 @@ def compare_features(before, after, unchanged):
     for feature_id in sorted(new):
         grown = new_matches(old.get(feature_id, []), new[feature_id])
         if grown:
-            (legal_only if all(item["file"] in legal_texts for item in grown) else to_check).append(feature_id)
+            files = {item["file"] for item in grown}
+            (legal_only if files <= legal_texts and all(is_text(feature_id, name) for name in files)
+             else to_check).append(feature_id)
     return {
         "features_added": [{"id": i, "evidence": new[i]} for i in sorted(set(new) - set(old) - elsewhere)],
         "features_removed": sorted(set(old) - set(new) - elsewhere),
@@ -343,23 +488,36 @@ def form_key(form):
 
 
 def match_forms(before, after):
-    """(added, changed, removed): equal forms are paired in the same file, then in any file; what is left of one
-    file is paired in order as changed."""
+    """(added, changed, removed): equal forms are paired in the same file, then in any file. What is left of one file
+    is paired as changed, the largest number of common fields first and then in order; forms without a common field
+    only when the file has one of them on each side."""
     before, after = list(before), list(after)
 
-    def pair(same):
-        pairs = []
+    def pair_equal(same_file):
         for form in list(after):
-            twin = next((other for other in before if same(other, form)), None)
+            twin = next((other for other in before if form_key(other) == form_key(form)
+                         and (not same_file or other["file"] == form["file"])), None)
             if twin is not None:
                 before.remove(twin)
                 after.remove(form)
-                pairs.append({"before": twin, "after": form})
-        return pairs
 
-    pair(lambda a, b: a["file"] == b["file"] and form_key(a) == form_key(b))
-    pair(lambda a, b: form_key(a) == form_key(b))
-    changed = pair(lambda a, b: a["file"] == b["file"])
+    pair_equal(True)
+    pair_equal(False)
+    changed = []
+    for name in sorted({form["file"] for form in before} & {form["file"] for form in after}):
+        old, new = ([form for form in side if form["file"] == name] for side in (before, after))
+        only_one = len(old) == len(new) == 1
+        pairs = sorted((-len(set(a["fields"]) & set(b["fields"])), i, j)
+                       for i, a in enumerate(old) for j, b in enumerate(new))
+        used_old, used_new = set(), set()
+        for shared, i, j in pairs:
+            if i not in used_old and j not in used_new and (shared or only_one):
+                used_old.add(i)
+                used_new.add(j)
+                before.remove(old[i])
+                after.remove(new[j])
+                changed.append({"before": old[i], "after": new[j]})
+    changed.sort(key=lambda pair: (pair["after"]["file"], pair["after"]["line"]))
     return after, changed, before
 
 
@@ -393,53 +551,80 @@ def requisites_removed(before, after):
     return gone
 
 
-def managed_files(root, warnings):
-    """[(path, kind, sha256)] of .legal/state.json in the working tree."""
+def state_text(root, entries):
+    """.legal/state.json of a commit (its ``entries``) or of the working tree (None); None when there is none."""
+    if entries is not None:
+        mode, oid = entries.get(STATE, (None, None))
+        if mode not in FILE_MODES or oid not in blob_sizes(root, [oid]):
+            return None
+        return next(_kb.decode_bytes(data)[0] for _, data in read_blobs(root, [(STATE, oid)]))
     source = os.path.join(root, *STATE.split("/"))
-    if not os.path.isfile(source):
-        return []
+    return _kb.read_text(source) if os.path.isfile(source) else None
+
+
+def managed_files(root, entries, where, warnings):
+    """{path: (kind, sha256)} of the .legal/state.json of one state."""
     try:
-        data = _kb.load_json(source)
+        text = state_text(root, entries)
+        if text is None:
+            return {}
+        data = _kb.parse_json(text, STATE)
     except _kb.KbError:
         data = None
     managed = data.get("managed") if isinstance(data, dict) else None
     if not isinstance(managed, list):
-        warnings.append("%s is damaged: the files the skill manages were not compared" % STATE)
-        return []
-    found = []
+        warnings.append("%s of the %s is damaged: the files the skill manages were not compared with it"
+                        % (STATE, where))
+        return {}
+    found = {}
     for item in managed:
-        name = item.get("path") if isinstance(item, dict) else None
-        name = nfc(posixpath.normpath(name)) if isinstance(name, str) and name else None
-        if name is None or name.startswith(("/", "../")) or name in (".", ".."):
-            warnings.append("%s has an entry without a path inside the project: skipped" % STATE)
+        name, kind = (item.get("path"), item.get("kind")) if isinstance(item, dict) else (None, None)
+        if not printable(name) or not name or not guard.inside(name):
+            warnings.append("%s of the %s has an entry without a path inside the project: skipped" % (STATE, where))
             continue
-        found.append((name, item.get("kind"), item.get("sha256")))
+        name = nfc(posixpath.normpath(name.replace("\\", "/")))
+        found[name] = (kind if printable(kind) else None, item.get("sha256"))
     return found
 
 
-def file_sha256(root, name, entries):
-    """sha256 of a file of the working tree, or of the head commit when its ``entries`` are given."""
+def printable(value):
+    """True for a string that can be printed: JSON can hold half of a surrogate pair."""
+    try:
+        return isinstance(value, str) and value.encode("utf-8") is not None
+    except UnicodeEncodeError:
+        return False
+
+
+def file_bytes(root, name, entries):
+    """A file of the working tree, or of the head commit when its ``entries`` are given; None when unreadable."""
     if entries is not None:
         blobs = [(name, entries[name][1])] if name in entries and entries[name][0] in FILE_MODES else []
-        return next((hashlib.sha256(data).hexdigest() for _, data in read_blobs(root, blobs)), None)
+        blobs = blobs if blob_sizes(root, [oid for _, oid in blobs]) else []
+        return next((data for _, data in read_blobs(root, blobs)), None)
     full = os.path.join(root, *name.split("/"))
     try:
         if os.path.islink(full):
             return None
         with open(full, "rb") as handle:
-            return hashlib.sha256(handle.read()).hexdigest()
+            return handle.read()
     except OSError:
         return None
 
 
-def managed_changed(root, changed, entries, warnings):
+def managed_changed(root, changed, base_entries, head_entries, warnings):
+    """The changed files that the skill manages by the record of the head or, for an entry gone with its page, of
+    the base."""
+    managed = managed_files(root, base_entries, "base commit", warnings)
+    managed.update(managed_files(root, head_entries, "working tree" if head_entries is None else "head commit",
+                                 warnings))
     found = []
-    for name, kind, digest in managed_files(root, warnings):
+    for name, (kind, digest) in sorted(managed.items()):
         change = changed.get(name)
         if change in ("modified", "deleted"):
-            by_skill = change == "modified" and digest is not None and file_sha256(root, name, entries) == digest
-            found.append({"path": name, "kind": kind, "change": change, "by_skill": by_skill})
-    return sorted(found, key=lambda item: item["path"])
+            data = file_bytes(root, name, head_entries) if change == "modified" and isinstance(digest, str) else None
+            found.append({"path": name, "kind": kind, "change": change,
+                          "by_skill": data is not None and guard.unchanged(data, digest)})
+    return found
 
 
 def compare(root, base_ref, head_ref, catalog):
@@ -455,12 +640,16 @@ def compare(root, base_ref, head_ref, catalog):
     present = sorted(name for name, change in changed.items() if change != "deleted")
     base_entries = tree_entries(root, base)
     head_entries = None if head_ref is None else tree_entries(root, head)
+    missed = Missed(changed)
+    if not changed and base == head:
+        warnings.append("nothing to compare: %s is the commit that is checked. Name the commit before the change with "
+                        "--base" % base_ref)
 
     with tempfile.TemporaryDirectory(prefix="legal-kit-") as temp:
         def written(label, entries, names):
             folder = os.path.join(temp, label)
             os.mkdir(folder)
-            write_blobs(root, entries, names, folder, warnings)
+            write_blobs(root, entries, names, folder, missed)
             return State(folder)
 
         def unchanged():
@@ -472,10 +661,11 @@ def compare(root, base_ref, head_ref, catalog):
             return {f["id"] for f in rest.scan(catalog)["features"]}
 
         old = written("base", base_entries, sorted(changed))
-        new = State(root, present) if head_entries is None else written("head", head_entries, present)
+        new = working_tree(root, present, missed) if head_entries is None else written("head", head_entries, present)
         before, after = old.scan(catalog), new.scan(catalog)
-        features = compare_features(before, after, unchanged)
-        gone = requisites_removed(old.texts(), new.texts())
+        old_texts, new_texts = old.texts(missed), new.texts(missed)
+        features = compare_features(before, after, unchanged, words_only(catalog, old_texts, new_texts))
+        gone = requisites_removed(old_texts, new_texts)
 
     added, altered, removed = match_forms(before["forms"], after["forms"])
     old_pages, new_pages = ({page["file"]: page for page in side["legal_pages"]} for side in (before, after))
@@ -493,9 +683,9 @@ def compare(root, base_ref, head_ref, catalog):
         "forms_added": added, "forms_changed": altered, "forms_removed": removed,
         "legal_pages_added": [new_pages[name] for name in sorted(set(new_pages) - set(old_pages))],
         "legal_pages_removed": [old_pages[name] for name in sorted(set(old_pages) - set(new_pages))],
-        "managed_changed": managed_changed(root, changed, head_entries, warnings),
+        "managed_changed": managed_changed(root, changed, base_entries, head_entries, warnings),
         "requisites_removed": gone,
-        "warnings": sorted(set(warnings + after["warnings"])),
+        "warnings": sorted(set(warnings + missed.warnings() + after["warnings"])),
     })
     return result
 
@@ -519,7 +709,9 @@ def main(argv=None):
     if args is None:
         return code
     if not os.path.isdir(args.root):
-        return _kb.fail("not a directory: %s" % args.root)
+        hint = (" in the working tree. With --head too ROOT must be a folder of the checkout: give a folder above it "
+                "that exists here") if args.head else ""
+        return _kb.fail("not a directory: %s%s" % (args.root, hint))
     try:
         result = compare(args.root, args.base, args.head, args.catalog)
     except _kb.KbError as exc:
@@ -528,6 +720,11 @@ def main(argv=None):
     return 0
 
 
+def stop(number, _frame):
+    sys.exit(128 + number)  # an exception, so that the temporary folder is removed
+
+
 if __name__ == "__main__":
     _kb.setup_stdio()
+    signal.signal(signal.SIGTERM, stop)
     sys.exit(main())

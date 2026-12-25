@@ -3,9 +3,12 @@
 import hashlib
 import json
 import os
+import re
 import shutil
+import signal
 import subprocess
 import sys
+import time
 import unicodedata
 
 import pytest
@@ -62,15 +65,15 @@ class Repo:
         self.git("commit", "-q", "-m", message)
         return self.git("rev-parse", "HEAD")
 
-    def run(self, *args, root=None):
-        env = dict(GIT_ENV, TMPDIR=str(self.temp), TEMP=str(self.temp), TMP=str(self.temp))
+    def run(self, *args, root=None, extra_env=None):
+        env = dict(GIT_ENV, TMPDIR=str(self.temp), TEMP=str(self.temp), TMP=str(self.temp), **(extra_env or {}))
         result = subprocess.run([sys.executable, str(SCRIPTS / "scan_diff.py"), str(root or self.root), *args],
                                 capture_output=True, env=env, cwd=self.root, timeout=120)
         assert list(self.temp.iterdir()) == [], "the temporary folder is left behind"
         return result
 
-    def diff(self, *args, root=None):
-        result = self.run(*args, root=root)
+    def diff(self, *args, root=None, extra_env=None):
+        result = self.run(*args, root=root, extra_env=extra_env)
         assert result.returncode == 0, result.stderr.decode("utf-8", "replace")
         return json.loads(result.stdout.decode("utf-8"))
 
@@ -155,6 +158,29 @@ def test_diff_form_inside_a_policy_page_is_checked(tmp_path):
     repo.write({"privacy.html": page(PLAIN_FORM, title="Политика обработки персональных данных")})
     out = repo.diff()
     assert "forms.contact" in out["features_to_check"] and "forms.contact" not in out["only_in_legal_pages"]
+
+
+def form(*fields, consent=False):
+    return "<form>%s%s</form>" % ("".join('<input name="%s">' % f for f in fields), CONSENT if consent else "")
+
+
+def test_diff_pairs_forms_by_their_fields(tmp_path):
+    repo = Repo(tmp_path, {"index.html": page(form("email", consent=True))})
+    repo.write({"index.html": page(form("phone"), form("email", "city", consent=True))})
+    out = repo.diff()
+    (change,) = out["forms_changed"]
+    assert (change["before"]["fields"], change["after"]["fields"]) == (["email"], ["email", "city"])
+    assert change["after"]["has_consent_checkbox"] is True
+    assert [f["fields"] for f in out["forms_added"]] == [["phone"]] and out["forms_removed"] == []
+
+
+def test_diff_forms_without_a_common_field(tmp_path):
+    repo = Repo(tmp_path, {"index.html": page(form("email", consent=True))})
+    repo.write({"index.html": page(form("phone"))})
+    assert len(repo.diff()["forms_changed"]) == 1  # one form before, one after: the same place on the page
+    repo.write({"index.html": page(form("phone"), form("city"))})
+    out = repo.diff()
+    assert out["forms_changed"] == [] and len(out["forms_added"]) == 2 and len(out["forms_removed"]) == 1
 
 
 def test_diff_moved_file_is_not_new(tmp_path):
@@ -259,6 +285,56 @@ def test_diff_broken_state_is_a_warning(tmp_path, content):
     assert any("state.json" in w for w in out["warnings"])
 
 
+@pytest.mark.parametrize("content", ["[" * 200000, '{"managed": [{"path": "\\ud800x.html", "kind": "page", "sha256": "0"}]}'],
+                         ids=["nested", "surrogate"])
+def test_diff_state_that_python_cannot_digest_is_a_warning(tmp_path, content):
+    repo = Repo(tmp_path, {"index.html": page(), ".legal/state.json": '{"managed": []}'})
+    repo.write({"index.html": page(PLAIN_FORM), ".legal/state.json": content})
+    out = repo.diff()
+    assert out["managed_changed"] == [] and any("state.json" in w for w in out["warnings"])
+
+
+def test_diff_head_reads_the_state_of_that_commit(tmp_path):
+    before, after = page("Политика 1"), page("Политика 2")
+    repo = Repo(tmp_path, {"privacy.html": before, ".legal/state.json": state(**{"privacy.html": sha(before)})})
+    repo.git("checkout", "-q", "-b", "feature")
+    repo.write({"privacy.html": after, ".legal/state.json": state(**{"privacy.html": sha(after)})})
+    repo.commit("the skill's edit with its record")
+    repo.git("checkout", "-q", "main")
+    changed = {"path": "privacy.html", "kind": "page", "change": "modified"}
+    assert repo.diff("--head", "feature")["managed_changed"] == [dict(changed, by_skill=True)]
+    # and a record that only the working tree has says nothing about the commit
+    repo.git("checkout", "-q", "feature")
+    repo.write({".legal/state.json": state(**{"privacy.html": sha(before)})})
+    repo.commit("a record that does not match")
+    repo.git("checkout", "-q", "main")
+    repo.write({".legal/state.json": state(**{"privacy.html": sha(after)})})
+    assert repo.diff("--head", "feature")["managed_changed"] == [dict(changed, by_skill=False)]
+
+
+@pytest.mark.parametrize("head", [False, True], ids=["working-tree", "head"])
+def test_diff_page_deleted_with_its_state_entry_is_listed(tmp_path, head):
+    policy = page("Политика")
+    repo = Repo(tmp_path, {"index.html": page(), "privacy.html": policy,
+                           ".legal/state.json": state(**{"privacy.html": sha(policy)})})
+    repo.git("checkout", "-q", "-b", "feature")
+    (repo.root / "privacy.html").unlink()
+    (repo.root / ".legal" / "state.json").unlink()
+    if head:
+        repo.commit("no policy, no record")
+        repo.git("checkout", "-q", "main")
+    out = repo.diff(*(["--head", "feature"] if head else []))
+    assert out["managed_changed"] == [{"path": "privacy.html", "kind": "page", "change": "deleted", "by_skill": False}]
+    assert out["warnings"] == []  # a state file missing in one of the two is no problem
+
+
+def test_diff_by_skill_ignores_line_endings(tmp_path):
+    before, after = page("Политика 1"), page("Политика 2")
+    repo = Repo(tmp_path, {"privacy.html": before, ".legal/state.json": state(**{"privacy.html": sha(before)})})
+    repo.write({"privacy.html": after.replace("\n", "\r\n"), ".legal/state.json": state(**{"privacy.html": sha(after)})})
+    assert [m["by_skill"] for m in repo.diff()["managed_changed"]] == [True]
+
+
 def test_diff_feature_named_only_in_a_policy(tmp_path):
     repo = Repo(tmp_path, {"index.html": page()})
     repo.write({"privacy.html": page("<p>Мы используем Яндекс Метрику (mc.yandex.ru).</p>",
@@ -268,6 +344,48 @@ def test_diff_feature_named_only_in_a_policy(tmp_path):
     assert "analytics.web_counter" not in out["features_to_check"]
     assert out["legal_pages_added"] == [{"file": "privacy.html", "kind": "privacy"}]
     repo.write({"index.html": page(METRIKA)})
+    out = repo.diff()
+    assert "analytics.web_counter" in out["features_to_check"] and out["only_in_legal_pages"] == []
+
+
+POLICY = "Политика обработки персональных данных"
+
+
+@pytest.mark.parametrize("name, content, feature", [
+    ("src/components/CookieBanner.tsx", 'export const start = () => ym(98765432, "init", {});\n', "analytics.web_counter"),
+    ("privacy.html", page("<p>Текст</p>", title=POLICY).replace("</head>", METRIKA + "</head>"), "analytics.web_counter"),
+    ("app/offer/page.tsx", 'await fetch("https://api.yookassa.ru/v3/payments");\n', "payments.yookassa"),
+    ("legal/offer.php", '<h1>Оферта</h1>\n<?php curl_init("https://api.yookassa.ru/v3/payments");\n', "payments.yookassa"),
+    ("privacy.html", page('<img src="https://mc.yandex.ru/watch/98765432">', title=POLICY), "analytics.web_counter"),
+    ("privacy.html", page('<button onclick="ym(98765432, \'reachGoal\', \'x\')">OK</button>', title=POLICY),
+     "analytics.web_counter"),
+    ("privacy.html", page("<p>Яндекс Метрика (mc.yandex.ru)</p>" * 8, METRIKA, title=POLICY), "analytics.web_counter"),
+], ids=["component", "script-in-head", "route", "php", "img", "handler", "after-many-mentions"])
+def test_diff_live_code_in_a_legal_page_is_checked(tmp_path, name, content, feature):
+    repo = Repo(tmp_path, {"index.html": page()})
+    repo.write({name: content})
+    out = repo.diff()
+    assert feature in ids(out["features_added"])
+    assert feature in out["features_to_check"] and feature not in out["only_in_legal_pages"]
+
+
+@pytest.mark.parametrize("name, content", [
+    ("privacy.html", page('<p>Сервис <a href="https://mc.yandex.ru/">Метрика</a></p>', title=POLICY)),
+    ("legal/privacy.md", "# %s\n\nМы используем Метрику (mc.yandex.ru).\n" % POLICY),
+    ("privacy.html", page("<p>Метрика (mc.yandex.ru)</p>", "<script>initMenu()</script>", title=POLICY)),
+    ("legal/privacy.md", "# %s\n\nМетрика: <https://mc.yandex.ru/>.\n" % POLICY),
+], ids=["link", "markdown", "unrelated-script", "markdown-autolink"])
+def test_diff_text_in_a_legal_page_stays_text(tmp_path, name, content):
+    repo = Repo(tmp_path, {"index.html": page()})
+    repo.write({name: content})
+    out = repo.diff()
+    assert "analytics.web_counter" in out["only_in_legal_pages"]
+    assert "analytics.web_counter" not in out["features_to_check"]
+
+
+def test_diff_counter_on_a_contacts_page_is_checked(tmp_path):
+    repo = Repo(tmp_path, {"index.html": page()})
+    repo.write({"contacts.html": page("<p>Счётчик: mc.yandex.ru</p>", title="Контакты")})
     out = repo.diff()
     assert "analytics.web_counter" in out["features_to_check"] and out["only_in_legal_pages"] == []
 
@@ -347,7 +465,11 @@ def test_diff_no_changes_is_empty(tmp_path):
     out = repo.diff()
     assert out.pop("base")["ref"] == "main" and out.pop("head") == {"ref": None, "commit": None}
     assert out.pop("files") == {"added": [], "modified": [], "deleted": []}
+    (warning,) = out.pop("warnings")  # base and head are one commit: say so instead of silent empty lists
+    assert "main" in warning and "--base" in warning
     assert all(value == [] for value in out.values()), out
+    repo.write({"index.html": page(PLAIN_FORM)})
+    assert repo.diff()["warnings"] == []
 
 
 def test_diff_base_is_the_merge_base(tmp_path):
@@ -406,11 +528,17 @@ def test_diff_blobs_that_are_not_written_out(tmp_path):
     entries["../evil.html"] = entries["index.html"]
     target = tmp_path / "blobs"
     target.mkdir()
-    module.write_blobs(str(repo.root), entries, sorted(entries), str(target), [])
+    missed = module.Missed(entries)
+    module.write_blobs(str(repo.root), entries, sorted(entries), str(target), missed)
     written = {p.relative_to(target).as_posix(): p.stat().st_size for p in target.rglob("*") if p.is_file()}
     assert written.pop("index.html") > 0
     assert written == {".env": 0, "key.pem": 0, "logo.png": 0, "big.html": 0}
     assert not (tmp_path / "evil.html").exists()
+    expected = {module.TOO_LARGE: {"big.html"}, module.SKIPPED_DIR: {"node_modules/a.html"},
+                module.NOT_WRITTEN: {"../evil.html"}}
+    if os.name != "nt":
+        expected[module.SYMLINK] = {"link.html"}
+    assert missed.names == expected
 
 
 def test_diff_on_the_review_fixture(tmp_path):
@@ -432,6 +560,160 @@ def test_diff_on_the_review_fixture(tmp_path):
     assert out["requisites_removed"] == [{"file": "index.html", "kind": "inn", "value": INN}]
     assert {(m["path"], m["change"], m["by_skill"]) for m in out["managed_changed"]} == {
         ("index.html", "modified", False), ("privacy.html", "deleted", False)}
+
+
+def warning_about(out, name):
+    return [w for w in out["warnings"] if name in w]
+
+
+def test_diff_names_changed_files_it_did_not_compare(tmp_path):
+    repo = Repo(tmp_path, {"index.html": page(), "dist/index.html": page(), "big.html": page()})
+    (tmp_path / "other").mkdir()
+    sub = Repo(tmp_path / "other", {"a.html": page()})
+    repo.git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", str(sub.root), "widget")
+    repo.commit("submodule")
+    sub.write({"a.html": page(METRIKA)})
+    sub.commit("counter")
+    subprocess.run(["git", "-C", str(repo.root / "widget"), "-c", "protocol.file.allow=always", "pull", "-q"],
+                   env=GIT_ENV, check=True, capture_output=True)
+    repo.write({"dist/index.html": page(METRIKA), "big.html": "x" * (1024 * 1024 + 1), ".legal/notes.html": page(),
+                "logo.png": b"\x89PNG", "package-lock.json": "{}", ".env": "A=1"})
+    out = repo.diff()
+    for name in ("dist/index.html", "big.html", "widget"):
+        assert len(warning_about(out, name)) == 1, (name, out["warnings"])
+    assert len(out["warnings"]) == 3  # one per reason; .legal, images, lock files and secrets need none
+    assert out["features_to_check"] == []
+
+
+def test_diff_caps_the_list_of_files_in_a_warning(tmp_path):
+    repo = Repo(tmp_path, {"index.html": page()})
+    repo.write({"dist/p%02d.html" % i: page() for i in range(25)})
+    (warning,) = repo.diff()["warnings"]
+    assert "dist/p00.html" in warning and "dist/p24.html" not in warning and "15 more" in warning
+
+
+def case_insensitive(folder):
+    (folder / "CaseProbe").write_text("x", encoding="utf-8")
+    return (folder / "caseprobe").exists()
+
+
+def test_diff_names_that_differ_only_in_case(tmp_path):
+    repo = Repo(tmp_path, {"index.html": page()})
+    blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=repo.root, env=GIT_ENV, capture_output=True,
+                          input=page(PLAIN_FORM).encode("utf-8")).stdout.decode("ascii").strip()
+    repo.git("checkout", "-q", "-b", "feature")
+    for name in ("Order.html", "order.html"):
+        repo.git("-c", "core.ignorecase=false", "update-index", "--add", "--cacheinfo", "100644,%s,%s" % (blob, name))
+    repo.git("commit", "-q", "-m", "twins")
+    out = repo.diff("--base", "main", "--head", "feature")
+    assert out["files"]["added"] == ["Order.html", "order.html"]
+    if case_insensitive(tmp_path):
+        assert len(out["forms_added"]) == 1 and len(warning_about(out, "order.html")) == 1
+    else:
+        assert len(out["forms_added"]) == 2 and out["warnings"] == []
+
+
+def test_diff_file_renamed_in_case_only_is_still_read(tmp_path):
+    if not case_insensitive(tmp_path):
+        pytest.skip("needs a case-insensitive disk")
+    repo = Repo(tmp_path, {"Index.html": page()})
+    repo.git("config", "core.ignorecase", "true")
+    (repo.root / "Index.html").rename(repo.root / "index.html")
+    repo.write({"index.html": page(PLAIN_FORM)})
+    out = repo.diff()
+    assert out["files"]["modified"] == ["Index.html"] and [f["file"] for f in out["forms_added"]] == ["Index.html"]
+
+
+def test_diff_index_removed_but_file_kept(tmp_path):
+    repo = Repo(tmp_path, {"index.html": page(), "a.html": page()})
+    repo.git("rm", "-q", "--cached", "index.html")
+    repo.write({"index.html": page(PLAIN_FORM)})
+    out = repo.diff()
+    assert out["files"] == {"added": [], "modified": ["index.html"], "deleted": []}
+    assert [f["file"] for f in out["forms_added"]] == ["index.html"]
+
+
+def test_diff_root_that_only_the_head_has(tmp_path):
+    repo = Repo(tmp_path, {"index.html": page()})
+    result = repo.run("--head", "main", root=repo.root / "web")
+    assert result.returncode == 2 and b"working tree" in result.stderr and b"--head" in result.stderr
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+def test_diff_stopped_by_a_signal_leaves_no_folder(tmp_path):
+    repo = Repo(tmp_path, {"p%03d.html" % i: page() for i in range(400)})
+    repo.write({"p%03d.html" % i: page(CONSENT_FORM * 20, METRIKA) for i in range(400)})
+    process = subprocess.Popen([sys.executable, str(SCRIPTS / "scan_diff.py"), str(repo.root)], stdout=subprocess.DEVNULL,
+                               stderr=subprocess.PIPE, env=dict(GIT_ENV, TMPDIR=str(repo.temp)))
+    limit = time.monotonic() + 60
+    while not any(repo.temp.glob("legal-kit-*/base/*")) and process.poll() is None and time.monotonic() < limit:
+        time.sleep(0.005)
+    process.send_signal(signal.SIGTERM)
+    _, stderr = process.communicate(timeout=60)
+    assert process.returncode == 128 + signal.SIGTERM and b"Traceback" not in stderr
+    assert list(repo.temp.iterdir()) == []
+
+
+# Promises about git that no other test would notice breaking.
+
+def test_diff_ignores_the_environment_of_a_git_hook(tmp_path):
+    repo = Repo(tmp_path, {"index.html": page()})
+    repo.write({"index.html": page(PLAIN_FORM)})
+    (tmp_path / "second").mkdir()
+    other = Repo(tmp_path / "second", {"other.html": page()})
+    hook = {"GIT_DIR": str(other.root / ".git"), "GIT_INDEX_FILE": str(other.root / ".git" / "index"),
+            "GIT_WORK_TREE": str(other.root), "GIT_PREFIX": "x/", "GIT_COMMON_DIR": str(other.root / ".git"),
+            "GIT_OBJECT_DIRECTORY": str(other.root / ".git" / "objects")}
+    out = repo.diff(extra_env=hook)
+    assert out["files"]["modified"] == ["index.html"] and len(out["forms_added"]) == 1
+
+
+def test_diff_runs_nothing_the_repository_configures(tmp_path):
+    repo = Repo(tmp_path, {"index.html": page(), ".gitattributes": "*.html diff=x\n"})
+    marker = tmp_path / "ran"
+    command = "sh -c 'touch \"%s\"'" % marker
+    for key in ("diff.external", "diff.x.command", "diff.x.textconv", "core.fsmonitor"):
+        repo.git("config", key, command)
+    repo.write({"index.html": page(PLAIN_FORM)})
+    out = repo.diff()
+    assert len(out["forms_added"]) == 1 and not marker.exists()
+
+
+def git_files(folder):
+    return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+
+
+def test_diff_writes_nothing_with_a_split_index(tmp_path):
+    repo = Repo(tmp_path, {"index.html": page(), "a.html": page()})
+    repo.git("update-index", "--split-index")
+    os.utime(repo.root / "a.html", (1, 1))
+    before = git_files(repo.root / ".git")
+    repo.diff()
+    assert git_files(repo.root / ".git") == before
+
+
+def test_diff_partial_clone_fetches_nothing(tmp_path):
+    origin = Repo(tmp_path, {"index.html": page(CONSENT_FORM)})
+    origin.git("config", "uploadpack.allowFilter", "true")
+    origin.git("checkout", "-q", "-b", "feature")
+    origin.write({"index.html": page(PLAIN_FORM)})
+    origin.commit("feature")
+    origin.git("checkout", "-q", "main")
+    origin.write({"index.html": page("main moved on")})
+    origin.commit("main")
+    clone = tmp_path / "clone"
+    run = lambda *args, **kw: subprocess.run(["git", *args], env=GIT_ENV, capture_output=True, **kw)
+    assert run("clone", "-q", "--filter=blob:none", origin.root.as_uri(), str(clone)).returncode == 0
+    assert run("checkout", "-q", "feature", cwd=clone).returncode == 0
+    before = git_files(clone / ".git")
+    result = origin.run(root=clone)
+    assert git_files(clone / ".git") == before, "something was fetched"
+    out = json.loads(result.stdout.decode("utf-8"))
+    version = tuple(int(n) for n in re.findall(r"\d+", run("--version").stdout.decode("ascii"))[:2])
+    if version >= (2, 45):  # GIT_NO_LAZY_FETCH: the missing blob is reported and the rest is compared
+        assert result.returncode == 0 and len(warning_about(out, "index.html")) == 1
+    else:
+        assert result.returncode in (0, 2) and (out.get("error") or out["warnings"])
 
 
 def test_scan_only_filters_files(tmp_path):

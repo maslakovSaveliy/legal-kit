@@ -167,11 +167,14 @@ def read_text(path):
 
 
 def load_json(path):
-    text = read_text(path)
+    return parse_json(read_text(path), path)
+
+
+def parse_json(text, source):
     try:
         return json.loads(text)
-    except ValueError as exc:
-        raise KbError("%s is not valid JSON: %s" % (path, exc))
+    except (ValueError, RecursionError) as exc:  # RecursionError: brackets nested too deep
+        raise KbError("%s is not valid JSON: %s" % (source, exc))
 
 
 def load_requirements(kb):
